@@ -1170,19 +1170,6 @@
             $('lockedDesc').textContent = (lang === 'zh' ? '截止時間：' : 'Closed at: ') + fmtUtc(evt.closeTime);
           }
         }
-        window.__TDH_CLOCK.tick();
-
-        if (st === 'open') {
-          $('lockedBanner').classList.add('hidden');
-          $('regForm').classList.remove('hidden');
-        } else {
-          $('lockedBanner').classList.remove('hidden');
-          $('regForm').classList.add('hidden');
-          $('lockedTitle').textContent = st === 'upcoming'
-            ? (lang === 'zh' ? '報名尚未開放' : 'Registration Not Open Yet')
-            : (lang === 'zh' ? '報名已截止 / 本場關閉' : 'Registration Closed');
-          $('lockedDesc').textContent = (lang === 'zh' ? '開放時間：' : 'Opens: ') + fmtUtc(evt.openTime);
-        }
 
         // Strict Visitor Privacy: Zero headcount badges & zero roster column unless R4/Owner unlocked
         var grid = $('workspaceGrid'), formCol = $('formCol'), rosterCol = $('r4RosterCol'), roleHdr = $('roleBadgeHeader');
