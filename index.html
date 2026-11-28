@@ -146,8 +146,14 @@
           <h1 id="heroTitle" class="text-2xl sm:text-3xl font-extrabold text-white">Tri Alliance Battles</h1>
           <p id="heroDesc" class="text-sm text-slate-300 leading-relaxed"></p>
 
+          <!-- Disabled / TBD Notice (Shown ONLY when event is disabled) -->
+          <div id="heroDisabledNotice" class="hidden px-4 py-3.5 rounded-xl bg-slate-950/90 border border-slate-700/80 text-xs sm:text-sm text-slate-300 flex items-center gap-3">
+            <span class="text-xl">⏸️</span>
+            <span data-i18n="heroDisabledMsg">This event is currently closed/disabled. Next battle schedule (24H UTC) will be announced by R4.</span>
+          </div>
+
           <!-- Legion 1 & 2 Match Times -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div id="heroBattleTimesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div class="px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1">
               <div class="flex items-center justify-between text-xs">
                 <span class="text-amber-300 font-bold" data-i18n="l1BattleLabel">🛡️ Legion 1 Battle Time</span>
@@ -165,14 +171,14 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-400 font-mono tabular-nums">
+          <div id="heroSignupWindowRow" class="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-400 font-mono tabular-nums">
             <div><span data-i18n="opensLabel">Signup Opens (UTC):</span> <span id="heroOpenUtc" class="text-slate-200 font-semibold">--</span></div>
             <div><span data-i18n="closesLabel">Signup Closes (UTC):</span> <span id="heroCloseUtc" class="text-slate-200 font-semibold">--</span></div>
           </div>
         </div>
 
         <!-- 4-Box Countdown -->
-        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center min-w-[280px] sm:min-w-[320px]">
+        <div id="heroCountdownBox" class="bg-slate-950 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center min-w-[280px] sm:min-w-[320px]">
           <span id="cdLabel" class="text-xs font-bold uppercase tracking-widest text-amber-400 mb-3">CLOSES IN</span>
           <div class="grid grid-cols-4 gap-2 text-center w-full tabular-nums">
             <div class="bg-slate-900 border border-slate-800 rounded-xl py-2.5">
@@ -894,6 +900,7 @@
           cdDays: 'Days', cdHours: 'Hrs', cdMins: 'Min', cdSecs: 'Sec',
           triTitle: 'Tri Alliance Battles',
           swordTitle: 'Sword Land',
+          heroDisabledMsg: 'This event is currently closed/disabled. Next battle schedule (24H UTC) is TBD and will be announced by R4.',
           unifiedWarning: "Please verify each Legion's 24-hour UTC battle time before registering. No-shows without prior notice to R4 will be disqualified from the next event.",
           formTitle: 'Event Registration',
           formSub: 'Enter Numeric Game ID & Nickname (Auto-remembered)',
@@ -975,6 +982,7 @@
           cdDays: '天', cdHours: '時', cdMins: '分', cdSecs: '秒',
           triTitle: '三盟爭霸戰 (Tri Alliance Battles)',
           swordTitle: '聖劍之戰 (Sword Land)',
+          heroDisabledMsg: '本場活動目前關閉／暫停開放，下次開戰時間（24H UTC）待 R4 另行公告。',
           unifiedWarning: '請核對各軍團 24 小時制 UTC 開戰時間後再報名。無故缺席且未提前告知 R4 者，將取消下次參與資格。',
           formTitle: '填寫報名資料',
           formSub: '填寫純數字遊戲 ID 與暱稱（系統自動記憶，重複送出可更新選項）',
@@ -1104,31 +1112,63 @@
 
         $('heroTitle').textContent = activeTab === 'tri_alliance' ? t('triTitle') : t('swordTitle');
         $('heroDesc').textContent = t('unifiedWarning');
-        $('heroL1Utc').textContent = fmtUtc(evt.l1Battle);
-        $('heroL1Local').textContent = fmtLocal24(evt.l1Battle);
-        $('heroL2Utc').textContent = fmtUtc(evt.l2Battle);
-        $('heroL2Local').textContent = fmtLocal24(evt.l2Battle);
-        $('heroOpenUtc').textContent = fmtUtc(evt.openTime);
-        $('heroCloseUtc').textContent = fmtUtc(evt.closeTime);
-        $('formL1Time').textContent = fmtUtc(evt.l1Battle) + ' (' + fmtLocal24(evt.l1Battle) + ')';
-        $('formL2Time').textContent = fmtUtc(evt.l2Battle) + ' (' + fmtLocal24(evt.l2Battle) + ')';
 
         var badge = $('statusBadge'), stTxt = $('statusText'), cdLbl = $('cdLabel');
-        if (st === 'open') {
-          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
-          stTxt.textContent = lang === 'zh' ? '報名開放中' : 'OPEN NOW';
-          cdLbl.textContent = lang === 'zh' ? '距離截止倒數' : 'CLOSES IN';
-          window.__TDH_CLOCK.targetMs = new Date(evt.closeTime).getTime();
-        } else if (st === 'upcoming') {
-          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30';
-          stTxt.textContent = lang === 'zh' ? '即將開放' : 'OPENS SOON';
-          cdLbl.textContent = lang === 'zh' ? '距離開放倒數' : 'OPENS IN';
-          window.__TDH_CLOCK.targetMs = new Date(evt.openTime).getTime();
+        var isDisabled = st === 'disabled';
+        $('heroDisabledNotice').classList.toggle('hidden', !isDisabled);
+        $('heroBattleTimesGrid').classList.toggle('hidden', isDisabled);
+        $('heroSignupWindowRow').classList.toggle('hidden', isDisabled);
+        $('heroCountdownBox').classList.toggle('hidden', isDisabled);
+
+        if (isDisabled) {
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase bg-slate-800 text-slate-300 border border-slate-600';
+          stTxt.textContent = lang === 'zh' ? '本場關閉' : 'DISABLED';
+          window.__TDH_CLOCK.targetMs = 0;
         } else {
-          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase bg-rose-500/20 text-rose-300 border border-rose-500/30';
-          stTxt.textContent = st === 'disabled' ? (lang === 'zh' ? '本週停開' : 'DISABLED') : (lang === 'zh' ? '報名已截止' : 'CLOSED');
-          cdLbl.textContent = lang === 'zh' ? '距離開戰倒數' : 'BATTLE IN';
-          window.__TDH_CLOCK.targetMs = new Date(evt.l1Battle).getTime();
+          $('heroL1Utc').textContent = fmtUtc(evt.l1Battle);
+          $('heroL1Local').textContent = fmtLocal24(evt.l1Battle);
+          $('heroL2Utc').textContent = fmtUtc(evt.l2Battle);
+          $('heroL2Local').textContent = fmtLocal24(evt.l2Battle);
+          $('heroOpenUtc').textContent = fmtUtc(evt.openTime);
+          $('heroCloseUtc').textContent = fmtUtc(evt.closeTime);
+          $('formL1Time').textContent = fmtUtc(evt.l1Battle) + ' (' + fmtLocal24(evt.l1Battle) + ')';
+          $('formL2Time').textContent = fmtUtc(evt.l2Battle) + ' (' + fmtLocal24(evt.l2Battle) + ')';
+
+          if (st === 'open') {
+            badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+            stTxt.textContent = lang === 'zh' ? '報名開放中' : 'OPEN NOW';
+            cdLbl.textContent = lang === 'zh' ? '距離截止倒數' : 'CLOSES IN';
+            window.__TDH_CLOCK.targetMs = new Date(evt.closeTime).getTime();
+          } else if (st === 'upcoming') {
+            badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30';
+            stTxt.textContent = lang === 'zh' ? '即將開放' : 'OPENS SOON';
+            cdLbl.textContent = lang === 'zh' ? '距離開放倒數' : 'OPENS IN';
+            window.__TDH_CLOCK.targetMs = new Date(evt.openTime).getTime();
+          } else {
+            badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase bg-rose-500/20 text-rose-300 border border-rose-500/30';
+            stTxt.textContent = lang === 'zh' ? '報名已截止' : 'CLOSED';
+            cdLbl.textContent = lang === 'zh' ? '距離開戰倒數' : 'BATTLE IN';
+            window.__TDH_CLOCK.targetMs = new Date(evt.l1Battle).getTime();
+          }
+        }
+        window.__TDH_CLOCK.tick();
+
+        if (st === 'open') {
+          $('lockedBanner').classList.add('hidden');
+          $('regForm').classList.remove('hidden');
+        } else {
+          $('lockedBanner').classList.remove('hidden');
+          $('regForm').classList.add('hidden');
+          if (st === 'upcoming') {
+            $('lockedTitle').textContent = lang === 'zh' ? '報名尚未開放' : 'Registration Not Open Yet';
+            $('lockedDesc').textContent = (lang === 'zh' ? '開放時間：' : 'Opens: ') + fmtUtc(evt.openTime);
+          } else if (st === 'disabled') {
+            $('lockedTitle').textContent = lang === 'zh' ? '本場關閉 / 報名截止' : 'Event Closed / Registration Disabled';
+            $('lockedDesc').textContent = lang === 'zh' ? '目前未開放報名，下次活動時間待 R4 公布。' : 'Sign-up is currently closed. Next event date is TBD.';
+          } else {
+            $('lockedTitle').textContent = lang === 'zh' ? '報名已截止' : 'Registration Closed';
+            $('lockedDesc').textContent = (lang === 'zh' ? '截止時間：' : 'Closed at: ') + fmtUtc(evt.closeTime);
+          }
         }
         window.__TDH_CLOCK.tick();
 
@@ -1467,18 +1507,42 @@
         return new Date(dStr + 'T' + hStr + ':' + mStr + ':00Z').toISOString();
       }
 
-      function loadAdminEventForm(evtId) {
+      var adminDrafts = {};
+
+      function initAdminDrafts() {
+        adminDrafts = {
+          tri_alliance: JSON.parse(JSON.stringify(state.events.tri_alliance)),
+          sword_land: JSON.parse(JSON.stringify(state.events.sword_land))
+        };
+      }
+
+      function captureCurrentAdminDraft() {
+        var dObj = adminDrafts[adminTab];
+        if (!dObj) return;
+        dObj.enabled = $('cfgEnabled').checked;
+        try { dObj.l1Battle = read24HFields('cfgL1'); } catch (err) {}
+        try { dObj.l2Battle = read24HFields('cfgL2'); } catch (err) {}
+        try { dObj.openTime = read24HFields('cfgOpen'); } catch (err) {}
+        try { dObj.closeTime = read24HFields('cfgClose'); } catch (err) {}
+        dObj.maxMain = Math.max(5, parseInt($('cfgMaxMain').value, 10) || 30);
+        dObj.maxSub = Math.max(1, parseInt($('cfgMaxSub').value, 10) || 10);
+      }
+
+      function loadAdminEventForm(evtId, preserveDrafts) {
+        if (!preserveDrafts || !adminDrafts.tri_alliance || !adminDrafts.sword_land) {
+          initAdminDrafts();
+        }
         adminTab = evtId;
         ['tri_alliance', 'sword_land'].forEach(function(id) {
           var btn = $('admEvt-' + id), bdg = $('admEvtBadge-' + id);
-          var on = state.events[id].enabled;
+          var on = adminDrafts[id].enabled;
           btn.className = id === evtId
             ? 'p-2.5 rounded-xl border border-amber-500 bg-amber-500/15 text-left flex items-center justify-between text-xs font-bold text-white cursor-pointer'
             : 'p-2.5 rounded-xl border border-slate-800 bg-slate-950 text-left flex items-center justify-between text-xs font-bold text-slate-400 cursor-pointer';
           bdg.textContent = on ? 'ON' : 'OFF';
           bdg.className = on ? 'px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-300' : 'px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-500';
         });
-        var e = state.events[evtId];
+        var e = adminDrafts[evtId];
         $('cfgEnabled').checked = !!e.enabled;
         set24HFields('cfgL1', e.l1Battle);
         set24HFields('cfgL2', e.l2Battle);
@@ -1487,11 +1551,12 @@
         $('cfgMaxMain').value = e.maxMain;
         $('cfgMaxSub').value = e.maxSub;
 
+        var liveEvt = state.events[evtId];
         var rcList = $('admRollCallList');
-        if (!e.entries.length) {
+        if (!liveEvt.entries.length) {
           rcList.innerHTML = '<div class="p-4 text-center text-xs text-slate-500">No entries in current session.</div>';
         } else {
-          rcList.innerHTML = e.entries.map(function(ent) {
+          rcList.innerHTML = liveEvt.entries.map(function(ent) {
             var st = ent.rollCall || 'pending';
             return '<div class="p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">' +
               '<div><span class="font-bold text-white">' + esc(ent.nickname) + '</span> <span class="font-mono text-slate-400">(' + esc(ent.gameId) + ')</span></div>' +
@@ -1715,18 +1780,23 @@
               : 'py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white cursor-pointer';
           });
         } else if (act === 'adm-select-evt') {
-          loadAdminEventForm(el.getAttribute('data-evt'));
+          captureCurrentAdminDraft();
+          loadAdminEventForm(el.getAttribute('data-evt'), true);
         } else if (act === 'save-exit-admin') {
-          var eObj = state.events[adminTab];
-          if (eObj) {
-            eObj.enabled = $('cfgEnabled').checked;
-            try { eObj.l1Battle = read24HFields('cfgL1'); } catch (err) {}
-            try { eObj.l2Battle = read24HFields('cfgL2'); } catch (err) {}
-            try { eObj.openTime = read24HFields('cfgOpen'); } catch (err) {}
-            try { eObj.closeTime = read24HFields('cfgClose'); } catch (err) {}
-            eObj.maxMain = Math.max(5, parseInt($('cfgMaxMain').value, 10) || 30);
-            eObj.maxSub = Math.max(1, parseInt($('cfgMaxSub').value, 10) || 10);
-          }
+          captureCurrentAdminDraft();
+          ['tri_alliance', 'sword_land'].forEach(function(id) {
+            var dObj = adminDrafts[id];
+            var targetEvt = state.events[id];
+            if (dObj && targetEvt) {
+              targetEvt.enabled = !!dObj.enabled;
+              targetEvt.l1Battle = dObj.l1Battle;
+              targetEvt.l2Battle = dObj.l2Battle;
+              targetEvt.openTime = dObj.openTime;
+              targetEvt.closeTime = dObj.closeTime;
+              targetEvt.maxMain = dObj.maxMain;
+              targetEvt.maxSub = dObj.maxSub;
+            }
+          });
           activeTab = adminTab;
           ['adminModal', 'historyModal', 'delModal', 'successModal'].forEach(function(mid) {
             var m = $(mid);
@@ -1735,7 +1805,7 @@
           refreshUI();
           window.scrollTo({ top: 0, behavior: 'smooth' });
           saveState();
-          toast(lang === 'zh' ? '✅ 設定已儲存並返回首頁' : '✅ Settings saved & returned to home');
+          toast(lang === 'zh' ? '✅ 兩個活動設定已全部儲存並返回首頁' : '✅ Both event schedules saved & returned to home');
         } else if (act === 'close-success') {
           $('successModal').classList.add('hidden');
           $('successModal').classList.remove('flex');
@@ -1851,6 +1921,15 @@
       });
 
       $('dirSearch').addEventListener('input', renderDirectory);
+      $('cfgEnabled').addEventListener('change', function() {
+        captureCurrentAdminDraft();
+        var bdg = $('admEvtBadge-' + adminTab);
+        var on = $('cfgEnabled').checked;
+        if (bdg) {
+          bdg.textContent = on ? 'ON' : 'OFF';
+          bdg.className = on ? 'px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-300' : 'px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-500';
+        }
+      });
       $('admPassInput').addEventListener('keydown', function(e) {
         if (e.key === 'Enter') { e.preventDefault(); $('btnVerifyLogin').click(); }
       });
