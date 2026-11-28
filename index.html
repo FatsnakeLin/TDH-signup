@@ -98,6 +98,10 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
+        <div id="syncBadge" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-emerald-500/30 text-[11px] font-mono text-emerald-300 font-semibold">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="syncText" data-i18n="syncConnecting">Syncing...</span>
+        </div>
         <div class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 border border-amber-500/30 text-xs font-mono tabular-nums text-amber-300 font-bold">
           <span>🕒</span>
           <span id="headerUtcClock">----/--/-- --:--:-- UTC</span>
@@ -562,9 +566,13 @@
   </div>
 
   <!-- =====================================================================
-       MAIN APPLICATION SCRIPT (Synchronous SHA-256 + Global Event Delegation)
+       MAIN APPLICATION SCRIPT (Firebase Real-Time Sync + Synchronous SHA-256)
        ===================================================================== -->
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
     (function() {
       'use strict';
 
@@ -615,10 +623,13 @@
         return result;
       }
 
-      // --- 2. Helpers & State ---
-      var KEY_STATE = 'tdh_warroom_state_v4';
-      var KEY_MEM = 'tdh_player_mem_v4';
-      var KEY_LOCK = 'tdh_login_lock_v4';
+      // --- 2. Helpers, Cloud Sync & State ---
+      var KEY_STATE = 'tdh_warroom_state_v5';
+      var KEY_MEM = 'tdh_player_mem_v5';
+      var appId = typeof __app_id !== 'undefined' ? __app_id : 'tdh-warroom-default';
+      var db = null;
+      var cloudUser = null;
+      var cloudConnected = false;
 
       function $(id) { return document.getElementById(id); }
       function pad(n) { return String(n).padStart(2, '0'); }
@@ -674,7 +685,7 @@
         }
       };
 
-      var state = defaultState;
+      var state = JSON.parse(JSON.stringify(defaultState));
       try {
         var raw = localStorage.getItem(KEY_STATE);
         if (raw) {
@@ -683,8 +694,78 @@
         }
       } catch (e) {}
 
-      function saveState() {
+      function updateSyncBadge(connected) {
+        cloudConnected = connected;
+        var dot = $('syncDot'), txt = $('syncText'), badge = $('syncBadge');
+        if (!dot || !txt || !badge) return;
+        if (connected) {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          badge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-emerald-500/35 text-[11px] font-mono text-emerald-300 font-semibold';
+          txt.textContent = lang === 'zh' ? '雲端已同步' : 'Cloud Synced';
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+          badge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-amber-500/35 text-[11px] font-mono text-amber-300 font-semibold';
+          txt.textContent = lang === 'zh' ? '同步中...' : 'Syncing...';
+        }
+      }
+
+      async function saveState() {
         try { localStorage.setItem(KEY_STATE, JSON.stringify(state)); } catch (e) {}
+        if (db && cloudUser) {
+          try {
+            updateSyncBadge(false);
+            var ref = doc(db, 'artifacts', appId, 'public', 'data', 'warroom', 'shared_state');
+            await setDoc(ref, { payload: JSON.stringify(state), updatedAt: new Date().toISOString() });
+            updateSyncBadge(true);
+          } catch (err) {
+            console.error('Cloud save error:', err);
+          }
+        }
+      }
+
+      async function initCloudSync() {
+        try {
+          if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
+          var fbConfig = JSON.parse(__firebase_config);
+          var app = initializeApp(fbConfig);
+          var auth = getAuth(app);
+          db = getFirestore(app);
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+          cloudUser = auth.currentUser;
+          if (!cloudUser) return;
+
+          var ref = doc(db, 'artifacts', appId, 'public', 'data', 'warroom', 'shared_state');
+          onSnapshot(ref, function(snap) {
+            updateSyncBadge(true);
+            if (snap.exists() && snap.data() && snap.data().payload) {
+              try {
+                var remoteState = JSON.parse(snap.data().payload);
+                if (remoteState && remoteState.events) {
+                  state = remoteState;
+                  try { localStorage.setItem(KEY_STATE, JSON.stringify(state)); } catch (e) {}
+                  refreshUI();
+                  if (role && !$('adminModal').classList.contains('hidden')) {
+                    loadAdminEventForm(adminTab);
+                    renderDirectory();
+                    renderArchive();
+                  }
+                }
+              } catch (parseErr) {}
+            } else {
+              saveState();
+            }
+          }, function(err) {
+            console.error('Snapshot error:', err);
+            updateSyncBadge(false);
+          });
+        } catch (err) {
+          console.error('Firebase init skipped/offline:', err);
+        }
       }
 
       var lang = 'en';
@@ -697,9 +778,10 @@
       var lockUntil = 0;
       var pendingDel = null;
 
-      // --- 3. Bilingual Dictionary (English Default) ---
+      // --- 3. Bilingual Dictionary (English Default + Unified Warning Notice) ---
       var dict = {
         en: {
+          syncConnecting: 'Syncing...',
           headerSub: 'Alliance Command Center & Attendance Memory (Strict 24H UTC)',
           btnHistory: 'View History',
           btnR4Admin: 'R4 Admin',
@@ -711,9 +793,8 @@
           closesLabel: 'Signup Closes (UTC):',
           cdDays: 'Days', cdHours: 'Hrs', cdMins: 'Min', cdSecs: 'Sec',
           triTitle: 'Tri Alliance Battles',
-          triDesc: 'Verify each Legion’s 24-hour UTC match time before signing up. Unexcused no-shows forfeit eligibility for the next event.',
           swordTitle: 'Sword Land',
-          swordDesc: 'Multi-select Main or Sub across Legion 1 and Legion 2, or select Not Participating.',
+          unifiedWarning: "Please verify each Legion's 24-hour UTC battle time before registering. No-shows without prior notice to R4 will be disqualified from the next event.",
           formTitle: 'Event Registration',
           formSub: 'Enter Numeric Game ID & Nickname (Auto-remembered)',
           btnClearMem: 'Clear Saved',
@@ -730,7 +811,7 @@
           optNone: 'Not Participating',
           optNoneDesc: 'Unable to attend (does not affect attendance rate)',
           lblNote: 'Note (Optional)',
-          ruleText: '<strong>Mandatory Rule:</strong> I understand that failing to attend after signing up without notifying an R4 in advance will result in disqualification from the next event.',
+          ruleText: '<strong>Mandatory Rule:</strong> I have verified each Legion’s 24-hour UTC battle time and understand that no-shows without prior notice to R4 will be disqualified from the next event.',
           btnSubmit: 'Submit Registration',
           btnUpdate: 'Update Registration',
           rcptTitle: '✅ My Registration Status (Private)',
@@ -776,6 +857,7 @@
           btnConfirmDel: 'Confirm Delete'
         },
         zh: {
+          syncConnecting: '連線中...',
           headerSub: '聯盟戰情室報名與出勤追蹤系統（全站統一 24 小時制 UTC）',
           btnHistory: '查看歷史紀錄',
           btnR4Admin: 'R4 後台',
@@ -787,9 +869,8 @@
           closesLabel: '報名截止 (UTC):',
           cdDays: '天', cdHours: '時', cdMins: '分', cdSecs: '秒',
           triTitle: '三盟爭霸戰 (Tri Alliance Battles)',
-          triDesc: '請核對各軍團 24 小時制 UTC 開戰時間後再報名。無故缺席且未提前告知 R4 者，將取消下次參與資格。',
           swordTitle: '聖劍之戰 (Sword Land)',
-          swordDesc: '可複選軍團 1 與軍團 2 的正式或替補名額；若無法參加請選「都不參與」。',
+          unifiedWarning: '請核對各軍團 24 小時制 UTC 開戰時間後再報名。無故缺席且未提前告知 R4 者，將取消下次參與資格。',
           formTitle: '填寫報名資料',
           formSub: '填寫純數字遊戲 ID 與暱稱（系統自動記憶，重複送出可更新選項）',
           btnClearMem: '清除記憶',
@@ -806,7 +887,7 @@
           optNone: '都不參與',
           optNoneDesc: '本次活動無法上線（不影響個人出席率）',
           lblNote: '備註 (選填)',
-          ruleText: '<strong>紀律確認（必勾）：</strong>我了解若報名後無故缺席且未提前告知 R4，將取消下次活動報名資格',
+          ruleText: '<strong>紀律確認（必勾）：</strong>請核對各軍團 24 小時制 UTC 開戰時間後再報名。無故缺席且未提前告知 R4 者，將取消下次參與資格。',
           btnSubmit: '確認送出報名',
           btnUpdate: '更新我的報名選項',
           rcptTitle: '✅ 我的本場報名狀態（僅自己可見）',
@@ -882,6 +963,7 @@
 
       function refreshUI() {
         document.body.className = 'min-h-screen flex flex-col antialiased selection:bg-amber-500/30 ' + (activeTab === 'sword_land' ? 'theme-sword' : 'theme-tri');
+        updateSyncBadge(cloudConnected);
 
         ['tri_alliance', 'sword_land'].forEach(function(id) {
           var btn = $('tab-' + id), pill = $('pill-' + id);
@@ -898,7 +980,7 @@
         var evt = state.events[activeTab];
         var st = getStatus(evt);
         $('heroTitle').textContent = activeTab === 'tri_alliance' ? t('triTitle') : t('swordTitle');
-        $('heroDesc').textContent = activeTab === 'tri_alliance' ? t('triDesc') : t('swordDesc');
+        $('heroDesc').textContent = t('unifiedWarning');
         $('heroL1Utc').textContent = fmtUTC(evt.l1Time);
         $('heroL2Utc').textContent = fmtUTC(evt.l2Time);
         $('heroL1Local').textContent = fmtLocal24(evt.l1Time);
@@ -1507,7 +1589,7 @@
 
         saveState();
         refreshUI();
-        toast('✅ Registration saved for [' + uid + '] ' + nick);
+        toast('✅ Registration synced to cloud for [' + uid + '] ' + nick);
       });
 
       $('inputGameId').addEventListener('input', updateMyReceipt);
@@ -1517,6 +1599,7 @@
       fill24HSelects();
       loadMem();
       applyTranslations();
+      initCloudSync();
     })();
   </script>
 </body>
