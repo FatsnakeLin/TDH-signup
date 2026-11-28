@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <title>[TDH] Alliance War Room | 24H UTC</title>
+  <title>TDH Event Sign up | 24H UTC</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <script>
@@ -93,7 +93,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <span class="font-display font-bold text-sm sm:text-lg tracking-wide text-white truncate">[TDH] ALLIANCE WAR ROOM</span>
+            <span class="font-display font-bold text-sm sm:text-lg tracking-wide text-white truncate">TDH Event Sign up</span>
             <span id="roleBadgeHeader" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">R4</span>
           </div>
           <p class="text-xs text-slate-400 hidden sm:block truncate" data-i18n="headerSub">Alliance Command Center & Attendance Memory (Strict 24H UTC)</p>
@@ -367,6 +367,7 @@
         <h3 class="text-base sm:text-lg font-bold text-white" data-i18n="admTitle">R4 Officer Admin Console (24H UTC)</h3>
         <div class="flex items-center gap-2">
           <button type="button" data-action="view-live-rosters" id="btnViewRostersTop" class="hidden px-3 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold cursor-pointer">📋 View Split Rosters</button>
+          <button type="button" data-action="logout-admin" id="btnLogoutAdminTop" class="hidden px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 text-xs font-bold cursor-pointer" data-i18n="btnLogoutAdmin">Logout</button>
           <button type="button" data-action="close-admin" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
         </div>
       </div>
@@ -487,8 +488,14 @@
               <span class="text-xs font-bold uppercase text-amber-400" data-i18n="secHdr">👑 Owner-Exclusive Security (Password Rotation)</span>
               <span id="secRoleTag" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400">LOCKED</span>
             </div>
-            <div id="secLockedMsg" class="text-xs text-slate-400 bg-slate-900 p-3 rounded-lg border border-slate-800" data-i18n="secLockedNote">
-              🔒 Locked: Only the Owner Master Key holder can change or reset passwords. R4 Co-Admins have read-only access here.
+            <div id="secLockedMsg" class="space-y-2.5 bg-slate-900 p-3.5 rounded-lg border border-slate-800">
+              <p class="text-xs text-slate-300" data-i18n="secLockedNote">
+                🔒 Locked: Only the Owner Master Key holder can change or reset passwords. Enter your Owner Master Key below to elevate privileges:
+              </p>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input type="password" id="elevateOwnerInput" maxlength="64" placeholder="Enter Owner Master Key" class="flex-1 rounded-lg bg-slate-950 border border-amber-500/40 px-3 py-1.5 text-xs text-white outline-none focus:border-amber-400" />
+                <button type="button" data-action="elevate-owner" class="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold cursor-pointer shrink-0" data-i18n="btnElevateOwner">👑 Unlock Owner</button>
+              </div>
             </div>
             <div id="secOwnerTools" class="hidden space-y-3">
               <div class="p-3 rounded-lg bg-slate-900 border border-slate-800 space-y-2">
@@ -935,8 +942,10 @@
           rollCallHdr: 'Roll Call & Settlement',
           btnSettle: 'Settle & Archive Match',
           btnClearRoster: 'Clear Roster',
+          btnLogoutAdmin: 'Logout',
+          btnElevateOwner: '👑 Unlock Owner',
           secHdr: '👑 Owner-Exclusive Security (Password Rotation)',
-          secLockedNote: '🔒 Locked: Only the Owner Master Key holder can change or reset passwords. R4 Co-Admins have read-only access here.',
+          secLockedNote: '🔒 Locked: Only the Owner Master Key holder can change or reset passwords. Enter your Owner Master Key below to elevate privileges:',
           rotR4Title: 'Rotate R4 Co-Admin Password',
           btnRotR4: 'Update R4 Password',
           rotOwnTitle: 'Rotate Owner Master Key',
@@ -1014,8 +1023,10 @@
           rollCallHdr: '本場出席點名與一鍵結算',
           btnSettle: '一鍵結算並封存本場',
           btnClearRoster: '清空本場名單',
+          btnLogoutAdmin: '登出權限',
+          btnElevateOwner: '👑 驗證最高管理員',
           secHdr: '👑 最高管理員專屬安全設定（僅限主金鑰可修改密碼）',
-          secLockedNote: '🔒 權限已鎖定：僅限持有「最高管理員主金鑰」的建立者本人可更改或重設密碼。',
+          secLockedNote: '🔒 目前為 R4 幹部權限：請在下方直接輸入「最高管理員主金鑰」升級解鎖，即可修改密碼：',
           rotR4Title: '更換 R4 幹部協作密碼',
           btnRotR4: '更新 R4 協作密碼',
           rotOwnTitle: '更換最高管理員主金鑰',
@@ -1406,6 +1417,7 @@
         $('admLoginBox').classList.add('hidden');
         $('admUnlockedBox').classList.remove('hidden');
         $('btnViewRostersTop').classList.remove('hidden');
+        $('btnLogoutAdminTop').classList.remove('hidden');
         if (role === 'owner') {
           $('secRoleTag').textContent = 'OWNER UNLOCKED';
           $('secRoleTag').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40';
@@ -1589,6 +1601,37 @@
         } else if (act === 'close-admin') {
           $('adminModal').classList.add('hidden');
           $('adminModal').classList.remove('flex');
+        } else if (act === 'logout-admin') {
+          role = null;
+          $('btnViewRostersTop').classList.add('hidden');
+          $('btnLogoutAdminTop').classList.add('hidden');
+          refreshUI();
+          openAdminModal();
+          toast(lang === 'zh' ? '已登出目前管理員權限' : 'Logged out of admin role');
+        } else if (act === 'elevate-owner') {
+          if (Date.now() < lockUntil) {
+            var secLeft2 = Math.ceil((lockUntil - Date.now()) / 1000);
+            toast('Locked for ' + secLeft2 + 's due to failed attempts.');
+            return;
+          }
+          var ov = $('elevateOwnerInput').value;
+          if (hashCred(ov) === state.security.ownerHash) {
+            failCount = 0;
+            $('elevateOwnerInput').value = '';
+            role = 'owner';
+            showUnlockedAdmin();
+            refreshUI();
+            toast(lang === 'zh' ? '👑 已成功升級為最高管理員權限！' : '👑 Elevated to Owner Master Key privileges!');
+          } else {
+            failCount++;
+            if (failCount >= 5) {
+              lockUntil = Date.now() + 60000;
+              failCount = 0;
+              toast('Locked for 60s due to repeated invalid attempts.');
+            } else {
+              toast(lang === 'zh' ? '❌ 最高管理員主金鑰錯誤' : '❌ Invalid Owner Master Key');
+            }
+          }
         } else if (act === 'save-fb-config') {
           if (role !== 'owner') return;
           var txt = $('ownerFbConfigInput').value.trim();
@@ -1810,6 +1853,9 @@
       $('dirSearch').addEventListener('input', renderDirectory);
       $('admPassInput').addEventListener('keydown', function(e) {
         if (e.key === 'Enter') { e.preventDefault(); $('btnVerifyLogin').click(); }
+      });
+      $('elevateOwnerInput').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') { e.preventDefault(); document.querySelector('[data-action="elevate-owner"]').click(); }
       });
       document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
