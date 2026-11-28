@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <title>[TDH] Alliance War Room | 24H UTC</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
@@ -362,7 +365,10 @@
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl space-y-5 my-8 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3.5">
         <h3 class="text-base sm:text-lg font-bold text-white" data-i18n="admTitle">R4 Officer Admin Console (24H UTC)</h3>
-        <button type="button" data-action="close-admin" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
+        <div class="flex items-center gap-2">
+          <button type="button" data-action="view-live-rosters" id="btnViewRostersTop" class="hidden px-3 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold cursor-pointer">📋 View Split Rosters</button>
+          <button type="button" data-action="close-admin" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
+        </div>
       </div>
 
       <!-- STEP A: First-Time Two-Tier Key Initialization -->
@@ -502,6 +508,18 @@
                 </div>
                 <button type="button" data-action="rotate-owner" class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold cursor-pointer" data-i18n="btnRotOwn">Update Owner Master Key</button>
               </div>
+              <div class="p-3 rounded-lg bg-slate-900 border border-emerald-500/30 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-emerald-300">🌐 Cross-Device Cloud Sync (Firebase Config JSON)</span>
+                  <span id="fbCustomBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400">LOCAL ONLY</span>
+                </div>
+                <p class="text-[11px] text-slate-400">Paste your free Firebase Web App config JSON here so all members' signups sync across phones on GitHub Pages.</p>
+                <textarea id="ownerFbConfigInput" rows="3" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}' class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-[11px] font-mono text-emerald-200 outline-none"></textarea>
+                <div class="flex gap-2">
+                  <button type="button" data-action="save-fb-config" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer">Connect Cloud Sync</button>
+                  <button type="button" data-action="clear-fb-config" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer">Reset</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -571,7 +589,7 @@
       <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-3xl">✅</div>
       <div class="space-y-1">
         <h4 id="succTitle" class="text-lg font-extrabold text-white" data-i18n="succTitle">Registration Confirmed!</h4>
-        <p id="succSub" class="text-xs text-slate-400" data-i18n="succSub">Your signup has been recorded and synced.</p>
+        <p id="succSub" class="text-xs text-slate-400" data-i18n="succSub">Your signup has been recorded and synced to the war room.</p>
       </div>
       <div id="succDetails" class="rounded-xl bg-slate-950 border border-slate-800 p-4 text-left space-y-2 text-xs"></div>
       <button type="button" data-action="close-success" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm cursor-pointer" data-i18n="btnCloseSucc">Done</button>
@@ -583,10 +601,20 @@
        ===================================================================== -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     (function() {
+      // --- 0. Embedded Production Firebase Config (Project: tdh-signup) ---
+      var DEFAULT_FIREBASE_CONFIG = {
+        apiKey: "AIzaSyBzMYQXezBAino_FxnSPBzF1MXsQtketPo",
+        authDomain: "tdh-signup.firebaseapp.com",
+        projectId: "tdh-signup",
+        storageBucket: "tdh-signup.firebasestorage.app",
+        messagingSenderId: "597033526181",
+        appId: "1:597033526181:web:11d3bf1905756f85693e4c",
+        measurementId: "G-9ELGYZECBJ"
+      };
+
       // --- 1. Pure Synchronous SHA-256 ---
       function sha256Sync(ascii) {
         function rightRotate(value, amount) { return (value >>> amount) | (value << (32 - amount)); }
@@ -637,10 +665,9 @@
       // --- 2. Storage & Helpers ---
       var KEY_STATE = 'tdh_warroom_state_v5';
       var KEY_MEM = 'tdh_player_mem_v5';
-      var appId = typeof __app_id !== 'undefined' ? __app_id : 'tdh-warroom-default';
+      var KEY_FB_CFG = 'tdh_custom_fb_cfg_v1';
+      var appId = typeof __app_id !== 'undefined' ? __app_id : 'tdh-signup-prod';
       var db = null;
-      var auth = null;
-      var cloudUser = null;
       var cloudConnected = false;
       var lastSyncUtcStr = '';
       var syncTimeoutTimer = null;
@@ -735,34 +762,19 @@
         }
       }
 
-      async function ensureFastAuth() {
-        if (!auth) return null;
-        if (auth.currentUser) {
-          cloudUser = auth.currentUser;
-          return cloudUser;
-        }
-        try {
-          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-            await signInWithCustomToken(auth, __initial_auth_token);
-          } else {
-            await signInAnonymously(auth);
-          }
-          cloudUser = auth.currentUser;
-          return cloudUser;
-        } catch (e) {
-          return null;
-        }
+      function getSharedDocRef() {
+        return doc(db, 'tdh_warroom', 'shared_state');
       }
 
       async function saveState() {
         try { localStorage.setItem(KEY_STATE, JSON.stringify(state)); } catch (e) {}
         if (db) {
           try {
-            await ensureFastAuth();
-            var ref = doc(db, 'artifacts', appId, 'public', 'data', 'warroom', 'shared_state');
+            var ref = getSharedDocRef();
             await setDoc(ref, { payload: JSON.stringify(state), updatedAt: new Date().toISOString() });
             updateSyncBadge('synced');
           } catch (err) {
+            console.error('Firestore write error:', err);
             updateSyncBadge('local');
           }
         }
@@ -775,8 +787,7 @@
           return;
         }
         try {
-          await ensureFastAuth();
-          var ref = doc(db, 'artifacts', appId, 'public', 'data', 'warroom', 'shared_state');
+          var ref = getSharedDocRef();
           var snap = await getDoc(ref);
           if (snap.exists() && snap.data() && snap.data().payload) {
             var remoteState = JSON.parse(snap.data().payload);
@@ -797,7 +808,7 @@
           toast(lang === 'zh' ? '⚡ 雲端資料已強制同步完成' : '⚡ Force cloud sync completed');
         } catch (err) {
           updateSyncBadge('local');
-          toast(lang === 'zh' ? '⚠️ 目前處於離線備援模式' : '⚠️ Running in instant local fallback mode');
+          toast(lang === 'zh' ? '⚠️ 雲端同步失敗，請確認 Firestore 規則為測試模式' : '⚠️ Cloud sync failed; check Firestore test mode rules');
         }
       }
 
@@ -805,22 +816,20 @@
         clearTimeout(syncTimeoutTimer);
         syncTimeoutTimer = setTimeout(function() {
           if (!cloudConnected) updateSyncBadge('local');
-        }, 2500);
+        }, 3500);
 
         try {
-          if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+          var customCfgStr = localStorage.getItem(KEY_FB_CFG);
+          var fbConfig = customCfgStr ? JSON.parse(customCfgStr) : DEFAULT_FIREBASE_CONFIG;
+          if (!fbConfig || !fbConfig.projectId) {
             clearTimeout(syncTimeoutTimer);
             updateSyncBadge('local');
             return;
           }
-          var fbConfig = JSON.parse(__firebase_config);
-          var app = initializeApp(fbConfig);
-          auth = getAuth(app);
+          var app = initializeApp(fbConfig, 'tdh_prod_' + Date.now());
           db = getFirestore(app);
 
-          await ensureFastAuth();
-          var ref = doc(db, 'artifacts', appId, 'public', 'data', 'warroom', 'shared_state');
-
+          var ref = getSharedDocRef();
           onSnapshot(ref, function(snap) {
             clearTimeout(syncTimeoutTimer);
             updateSyncBadge('synced');
@@ -841,7 +850,8 @@
             } else {
               saveState();
             }
-          }, function() {
+          }, function(err) {
+            console.error('Firestore snapshot error:', err);
             clearTimeout(syncTimeoutTimer);
             updateSyncBadge('local');
           });
@@ -1395,11 +1405,16 @@
         $('admFirstSetup').classList.add('hidden');
         $('admLoginBox').classList.add('hidden');
         $('admUnlockedBox').classList.remove('hidden');
+        $('btnViewRostersTop').classList.remove('hidden');
         if (role === 'owner') {
           $('secRoleTag').textContent = 'OWNER UNLOCKED';
           $('secRoleTag').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40';
           $('secLockedMsg').classList.add('hidden');
           $('secOwnerTools').classList.remove('hidden');
+          var savedFb = localStorage.getItem(KEY_FB_CFG) || '';
+          $('ownerFbConfigInput').value = savedFb;
+          $('fbCustomBadge').textContent = savedFb ? 'CUSTOM OVERRIDE' : 'BUILT-IN (tdh-signup)';
+          $('fbCustomBadge').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300';
         } else {
           $('secRoleTag').textContent = 'R4 READ-ONLY';
           $('secRoleTag').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400';
@@ -1565,9 +1580,35 @@
           }
         } else if (act === 'open-admin') {
           openAdminModal();
+        } else if (act === 'view-live-rosters') {
+          $('adminModal').classList.add('hidden');
+          $('adminModal').classList.remove('flex');
+          refreshUI();
+          var rCol = $('r4RosterCol');
+          if (rCol) rCol.scrollIntoView({ behavior: 'smooth', block: 'start' });
         } else if (act === 'close-admin') {
           $('adminModal').classList.add('hidden');
           $('adminModal').classList.remove('flex');
+        } else if (act === 'save-fb-config') {
+          if (role !== 'owner') return;
+          var txt = $('ownerFbConfigInput').value.trim();
+          try {
+            var parsed = JSON.parse(txt);
+            if (!parsed.projectId || !parsed.apiKey) throw new Error('Missing fields');
+            localStorage.setItem(KEY_FB_CFG, JSON.stringify(parsed));
+            $('fbCustomBadge').textContent = 'CONFIGURED';
+            $('fbCustomBadge').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300';
+            initCloudSync();
+            toast(lang === 'zh' ? '🌐 雲端資料庫已連線！' : '🌐 Cloud database connected!');
+          } catch (err) {
+            toast(lang === 'zh' ? '⚠️ JSON 格式錯誤，請貼上完整的 Firebase Config' : '⚠️ Invalid Firebase Config JSON');
+          }
+        } else if (act === 'clear-fb-config') {
+          if (role !== 'owner') return;
+          localStorage.removeItem(KEY_FB_CFG);
+          $('ownerFbConfigInput').value = '';
+          $('fbCustomBadge').textContent = 'LOCAL ONLY';
+          toast('Cloud config cleared.');
         } else if (act === 'complete-setup') {
           var o1 = $('setupOwner1').value, o2 = $('setupOwner2').value;
           var r1 = $('setupR4_1').value, r2 = $('setupR4_2').value;
