@@ -42,7 +42,7 @@
 <body class="min-h-screen flex flex-col antialiased selection:bg-amber-500/30">
 
   <!-- =====================================================================
-       ISOLATED CORE CLOCK & COUNTDOWN ENGINE (Cannot be broken by main app)
+       ISOLATED CORE CLOCK & COUNTDOWN ENGINE
        ===================================================================== -->
   <script>
     window.__TDH_CLOCK = {
@@ -587,7 +587,7 @@
     import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     (function() {
-      // --- 1. Pure Synchronous SHA-256 (Works everywhere, zero external API failures) ---
+      // --- 1. Pure Synchronous SHA-256 ---
       function sha256Sync(ascii) {
         function rightRotate(value, amount) { return (value >>> amount) | (value << (32 - amount)); }
         var mathPow = Math.pow, maxWord = mathPow(2, 32), i, j, result = '';
@@ -763,7 +763,6 @@
             await setDoc(ref, { payload: JSON.stringify(state), updatedAt: new Date().toISOString() });
             updateSyncBadge('synced');
           } catch (err) {
-            console.error('Cloud save error:', err);
             updateSyncBadge('local');
           }
         }
@@ -842,14 +841,12 @@
             } else {
               saveState();
             }
-          }, function(err) {
+          }, function() {
             clearTimeout(syncTimeoutTimer);
-            console.error('Snapshot fallback:', err);
             updateSyncBadge('local');
           });
         } catch (err) {
           clearTimeout(syncTimeoutTimer);
-          console.error('Firebase init fallback:', err);
           updateSyncBadge('local');
         }
       }
@@ -864,7 +861,7 @@
       var lockUntil = 0;
       var pendingDel = null;
 
-      // --- 3. Bilingual Dictionary (English Default + Unified Warning Notice) ---
+      // --- 3. Bilingual Dictionary ---
       var dict = {
         en: {
           syncConnecting: 'Syncing...',
@@ -1114,7 +1111,6 @@
         }
         window.__TDH_CLOCK.tick();
 
-        // Form Lock / Unlock
         if (st === 'open') {
           $('lockedBanner').classList.add('hidden');
           $('regForm').classList.remove('hidden');
