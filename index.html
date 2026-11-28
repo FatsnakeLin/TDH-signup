@@ -98,10 +98,10 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
-        <div id="syncBadge" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-emerald-500/30 text-[11px] font-mono text-emerald-300 font-semibold">
+        <button type="button" data-action="force-sync" id="syncBadge" title="Click to force cloud sync" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-900 border border-emerald-500/30 text-[11px] font-mono text-emerald-300 font-semibold transition cursor-pointer">
           <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
           <span id="syncText" data-i18n="syncConnecting">Syncing...</span>
-        </div>
+        </button>
         <div class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 border border-amber-500/30 text-xs font-mono tabular-nums text-amber-300 font-bold">
           <span>🕒</span>
           <span id="headerUtcClock">----/--/-- --:--:-- UTC</span>
@@ -566,23 +566,19 @@
   </div>
 
   <!-- =====================================================================
-       MAIN APPLICATION SCRIPT (Firebase Real-Time Sync + Synchronous SHA-256)
+       MAIN APPLICATION SCRIPT (Ultra-Fast Cloud Sync + Synchronous SHA-256)
        ===================================================================== -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     (function() {
-      'use strict';
-
-      // --- 1. Pure Synchronous SHA-256 (Works in ALL iframes & HTTP/HTTPS) ---
-      var SALT = 'TDH_WARROOM_V4_2026';
-      function sha256(ascii) {
-        var s = SALT + '::' + String(ascii);
+      // --- 1. Pure Synchronous SHA-256 (Works everywhere, zero external API failures) ---
+      function sha256Sync(ascii) {
         function rightRotate(value, amount) { return (value >>> amount) | (value << (32 - amount)); }
         var mathPow = Math.pow, maxWord = mathPow(2, 32), i, j, result = '';
-        var words = [], asciiBitLength = s.length * 8;
+        var words = [], asciiBitLength = ascii.length * 8;
         var hash = [], k = [], primeCounter = 0, isComposite = {};
         for (var candidate = 2; primeCounter < 64; candidate++) {
           if (!isComposite[candidate]) {
@@ -591,56 +587,61 @@
             k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
           }
         }
-        s += '\x80';
-        while ((s.length % 64) - 56) s += '\x00';
-        for (i = 0; i < s.length; i++) {
-          j = s.charCodeAt(i);
+        ascii += '\x80';
+        while ((ascii.length % 64) - 56) ascii += '\x00';
+        for (i = 0; i < ascii.length; i++) {
+          j = ascii.charCodeAt(i);
           words[i >> 2] |= j << (((3 - i) % 4) * 8);
         }
         words[words.length] = (asciiBitLength / maxWord) | 0;
         words[words.length] = asciiBitLength;
-        for (j = 0; j < words.length; ) {
-          var w = words.slice(j, (j += 16)), oldHash = hash;
-          hash = hash.slice(0, 8);
+        for (j = 0; j < words.length;) {
+          var w = words.slice(j, (j += 16)), oldHash = hash.slice(0);
           for (i = 0; i < 64; i++) {
             var w15 = w[i - 15], w2 = w[i - 2];
             var a = hash[0], e = hash[4];
-            var temp1 = hash[7] + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) +
-              ((e & hash[5]) ^ (~e & hash[6])) + k[i] +
+            var temp1 = hash[7] + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) + ((e & hash[5]) ^ (~e & hash[6])) + k[i] +
               (w[i] = i < 16 ? w[i] : (w[i - 16] + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))) | 0);
             var temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
             hash = [(temp1 + temp2) | 0].concat(hash);
             hash[4] = (hash[4] + temp1) | 0;
+            hash.pop();
           }
           for (i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
         }
         for (i = 0; i < 8; i++) {
           for (j = 3; j + 1; j--) {
             var b = (hash[i] >> (j * 8)) & 255;
-            result += (b < 16 ? 0 : '') + b.toString(16);
+            result += (b < 16 ? '0' : '') + b.toString(16);
           }
         }
         return result;
       }
 
-      // --- 2. Helpers, Cloud Sync & State ---
+      var SALT = 'TDH_WARROOM_SALT_V5_24H_UTC::';
+      function hashCred(raw) { return sha256Sync(SALT + String(raw || '')); }
+
+      // --- 2. Storage & Helpers ---
       var KEY_STATE = 'tdh_warroom_state_v5';
       var KEY_MEM = 'tdh_player_mem_v5';
       var appId = typeof __app_id !== 'undefined' ? __app_id : 'tdh-warroom-default';
       var db = null;
+      var auth = null;
       var cloudUser = null;
       var cloudConnected = false;
+      var lastSyncUtcStr = '';
+      var syncTimeoutTimer = null;
 
       function $(id) { return document.getElementById(id); }
-      function pad(n) { return String(n).padStart(2, '0'); }
-      function esc(str) {
-        var d = document.createElement('div');
-        d.textContent = String(str || '');
-        return d.innerHTML;
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function(m) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+        });
       }
-      function fmtUTC(iso) {
+      function pad(n) { return String(n).padStart(2, '0'); }
+      function fmtUtc(iso) {
         var d = new Date(iso);
-        if (isNaN(d.getTime())) return '--';
+        if (isNaN(d.getTime())) return '----/--/-- --:-- UTC';
         return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ' UTC';
       }
       function fmtLocal24(iso) {
@@ -648,100 +649,169 @@
         if (isNaN(d.getTime())) return 'Local 24H: --:--';
         return 'Local 24H: ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
       }
+      function fmtNowUtcShort() {
+        var d = new Date();
+        return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds()) + ' UTC';
+      }
 
       var now = new Date();
       var defaultState = {
-        ownerHash: '',
-        r4Hash: '',
-        profiles: {
-          '1001001': { gameId: '1001001', nickname: '[TDH]Czllum', att: 8, ns: 0, exc: 0 },
-          '1001002': { gameId: '1001002', nickname: '[TDH]DPippen', att: 7, ns: 1, exc: 0 },
-          '1001003': { gameId: '1001003', nickname: '[TDH]Gees', att: 9, ns: 0, exc: 0 }
-        },
-        history: [],
+        security: { ownerHash: null, r4Hash: null },
         events: {
           tri_alliance: {
-            id: 'tri_alliance',
             enabled: true,
-            openTime: new Date(now.getTime() - 3600000).toISOString(),
-            closeTime: new Date(now.getTime() + 86400000).toISOString(),
-            l1Time: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 2, 14, 0)).toISOString(),
-            l2Time: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 2, 19, 0)).toISOString(),
+            l1Battle: new Date(now.getTime() + 50 * 3600000).toISOString(),
+            l2Battle: new Date(now.getTime() + 55 * 3600000).toISOString(),
+            openTime: new Date(now.getTime() - 2 * 3600000).toISOString(),
+            closeTime: new Date(now.getTime() + 44 * 3600000).toISOString(),
             maxMain: 30,
             maxSub: 10,
-            regs: []
+            settled: false,
+            entries: []
           },
           sword_land: {
-            id: 'sword_land',
             enabled: true,
-            openTime: new Date(now.getTime() - 3600000).toISOString(),
-            closeTime: new Date(now.getTime() + 172800000).toISOString(),
-            l1Time: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 3, 13, 0)).toISOString(),
-            l2Time: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 3, 20, 0)).toISOString(),
+            l1Battle: new Date(now.getTime() + 98 * 3600000).toISOString(),
+            l2Battle: new Date(now.getTime() + 103 * 3600000).toISOString(),
+            openTime: new Date(now.getTime() - 1 * 3600000).toISOString(),
+            closeTime: new Date(now.getTime() + 92 * 3600000).toISOString(),
             maxMain: 30,
             maxSub: 10,
-            regs: []
+            settled: false,
+            entries: []
           }
-        }
+        },
+        directory: {},
+        archive: []
       };
 
-      var state = JSON.parse(JSON.stringify(defaultState));
-      try {
-        var raw = localStorage.getItem(KEY_STATE);
-        if (raw) {
+      function loadState() {
+        try {
+          var raw = localStorage.getItem(KEY_STATE);
+          if (!raw) return JSON.parse(JSON.stringify(defaultState));
           var parsed = JSON.parse(raw);
-          if (parsed && parsed.events) state = parsed;
+          if (!parsed.security) parsed.security = { ownerHash: null, r4Hash: null };
+          if (!parsed.directory) parsed.directory = {};
+          if (!parsed.archive) parsed.archive = [];
+          return parsed;
+        } catch (e) {
+          return JSON.parse(JSON.stringify(defaultState));
         }
-      } catch (e) {}
+      }
 
-      function updateSyncBadge(connected) {
-        cloudConnected = connected;
+      var state = loadState();
+
+      function updateSyncBadge(statusMode) {
         var dot = $('syncDot'), txt = $('syncText'), badge = $('syncBadge');
         if (!dot || !txt || !badge) return;
-        if (connected) {
+        if (statusMode === 'synced') {
+          cloudConnected = true;
+          lastSyncUtcStr = fmtNowUtcShort();
           dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-          badge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-emerald-500/35 text-[11px] font-mono text-emerald-300 font-semibold';
-          txt.textContent = lang === 'zh' ? '雲端已同步' : 'Cloud Synced';
+          badge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-900 border border-emerald-500/35 text-[11px] font-mono text-emerald-300 font-semibold transition cursor-pointer';
+          txt.textContent = (lang === 'zh' ? '雲端已同步 ' : 'Cloud Synced ') + lastSyncUtcStr;
+        } else if (statusMode === 'local') {
+          cloudConnected = false;
+          dot.className = 'w-2 h-2 rounded-full bg-sky-400';
+          badge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-900 border border-sky-500/35 text-[11px] font-mono text-sky-300 font-semibold transition cursor-pointer';
+          txt.textContent = lang === 'zh' ? '即時就緒 (點擊重試)' : 'Ready (Click to Sync)';
         } else {
           dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
-          badge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-amber-500/35 text-[11px] font-mono text-amber-300 font-semibold';
+          badge.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-900 border border-amber-500/35 text-[11px] font-mono text-amber-300 font-semibold transition cursor-pointer';
           txt.textContent = lang === 'zh' ? '同步中...' : 'Syncing...';
         }
       }
 
-      async function saveState() {
-        try { localStorage.setItem(KEY_STATE, JSON.stringify(state)); } catch (e) {}
-        if (db && cloudUser) {
-          try {
-            updateSyncBadge(false);
-            var ref = doc(db, 'artifacts', appId, 'public', 'data', 'warroom', 'shared_state');
-            await setDoc(ref, { payload: JSON.stringify(state), updatedAt: new Date().toISOString() });
-            updateSyncBadge(true);
-          } catch (err) {
-            console.error('Cloud save error:', err);
-          }
+      async function ensureFastAuth() {
+        if (!auth) return null;
+        if (auth.currentUser) {
+          cloudUser = auth.currentUser;
+          return cloudUser;
         }
-      }
-
-      async function initCloudSync() {
         try {
-          if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
-          var fbConfig = JSON.parse(__firebase_config);
-          var app = initializeApp(fbConfig);
-          var auth = getAuth(app);
-          db = getFirestore(app);
-
           if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
             await signInWithCustomToken(auth, __initial_auth_token);
           } else {
             await signInAnonymously(auth);
           }
           cloudUser = auth.currentUser;
-          if (!cloudUser) return;
+          return cloudUser;
+        } catch (e) {
+          return null;
+        }
+      }
 
+      async function saveState() {
+        try { localStorage.setItem(KEY_STATE, JSON.stringify(state)); } catch (e) {}
+        if (db) {
+          try {
+            await ensureFastAuth();
+            var ref = doc(db, 'artifacts', appId, 'public', 'data', 'warroom', 'shared_state');
+            await setDoc(ref, { payload: JSON.stringify(state), updatedAt: new Date().toISOString() });
+            updateSyncBadge('synced');
+          } catch (err) {
+            console.error('Cloud save error:', err);
+            updateSyncBadge('local');
+          }
+        }
+      }
+
+      async function forceManualSync() {
+        updateSyncBadge('syncing');
+        if (!db) {
+          await initCloudSync();
+          return;
+        }
+        try {
+          await ensureFastAuth();
           var ref = doc(db, 'artifacts', appId, 'public', 'data', 'warroom', 'shared_state');
+          var snap = await getDoc(ref);
+          if (snap.exists() && snap.data() && snap.data().payload) {
+            var remoteState = JSON.parse(snap.data().payload);
+            if (remoteState && remoteState.events) {
+              state = remoteState;
+              try { localStorage.setItem(KEY_STATE, JSON.stringify(state)); } catch (e) {}
+              refreshUI();
+              if (role && !$('adminModal').classList.contains('hidden')) {
+                loadAdminEventForm(adminTab);
+                renderDirectory();
+                renderArchive();
+              }
+            }
+          } else {
+            await saveState();
+          }
+          updateSyncBadge('synced');
+          toast(lang === 'zh' ? '⚡ 雲端資料已強制同步完成' : '⚡ Force cloud sync completed');
+        } catch (err) {
+          updateSyncBadge('local');
+          toast(lang === 'zh' ? '⚠️ 目前處於離線備援模式' : '⚠️ Running in instant local fallback mode');
+        }
+      }
+
+      async function initCloudSync() {
+        clearTimeout(syncTimeoutTimer);
+        syncTimeoutTimer = setTimeout(function() {
+          if (!cloudConnected) updateSyncBadge('local');
+        }, 2500);
+
+        try {
+          if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+            clearTimeout(syncTimeoutTimer);
+            updateSyncBadge('local');
+            return;
+          }
+          var fbConfig = JSON.parse(__firebase_config);
+          var app = initializeApp(fbConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+
+          await ensureFastAuth();
+          var ref = doc(db, 'artifacts', appId, 'public', 'data', 'warroom', 'shared_state');
+
           onSnapshot(ref, function(snap) {
-            updateSyncBadge(true);
+            clearTimeout(syncTimeoutTimer);
+            updateSyncBadge('synced');
             if (snap.exists() && snap.data() && snap.data().payload) {
               try {
                 var remoteState = JSON.parse(snap.data().payload);
@@ -760,11 +830,14 @@
               saveState();
             }
           }, function(err) {
-            console.error('Snapshot error:', err);
-            updateSyncBadge(false);
+            clearTimeout(syncTimeoutTimer);
+            console.error('Snapshot fallback:', err);
+            updateSyncBadge('local');
           });
         } catch (err) {
-          console.error('Firebase init skipped/offline:', err);
+          clearTimeout(syncTimeoutTimer);
+          console.error('Firebase init fallback:', err);
+          updateSyncBadge('local');
         }
       }
 
@@ -963,261 +1036,266 @@
 
       function refreshUI() {
         document.body.className = 'min-h-screen flex flex-col antialiased selection:bg-amber-500/30 ' + (activeTab === 'sword_land' ? 'theme-sword' : 'theme-tri');
-        updateSyncBadge(cloudConnected);
+        updateSyncBadge(cloudConnected ? 'synced' : 'local');
 
         ['tri_alliance', 'sword_land'].forEach(function(id) {
-          var btn = $('tab-' + id), pill = $('pill-' + id);
-          if (!btn || !pill) return;
           var st = getStatus(state.events[id]);
-          var isAct = activeTab === id;
-          btn.className = 'rounded-xl py-3 px-4 flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2.5 font-bold text-xs sm:text-sm border transition cursor-pointer ' +
-            (isAct ? (id === 'sword_land' ? 'bg-amber-500/20 border-amber-400 text-white' : 'bg-sky-500/20 border-sky-400 text-white') : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white');
+          var tab = $('tab-' + id), pill = $('pill-' + id);
+          if (!tab || !pill) return;
+          var active = id === activeTab;
+          if (active) {
+            tab.className = id === 'sword_land'
+              ? 'rounded-xl py-3 px-4 flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2.5 font-bold text-xs sm:text-sm border bg-amber-500/15 border-amber-500/50 text-amber-300 cursor-pointer'
+              : 'rounded-xl py-3 px-4 flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2.5 font-bold text-xs sm:text-sm border bg-sky-500/15 border-sky-500/50 text-sky-300 cursor-pointer';
+          } else {
+            tab.className = 'rounded-xl py-3 px-4 flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2.5 font-bold text-xs sm:text-sm border border-transparent text-slate-400 hover:text-white cursor-pointer';
+          }
           pill.textContent = st.toUpperCase();
-          pill.className = 'text-[10px] px-2 py-0.5 rounded-full font-mono uppercase ' +
-            (st === 'open' ? 'bg-emerald-500/20 text-emerald-300' : st === 'upcoming' ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-800 text-slate-400');
+          pill.className = st === 'open'
+            ? 'text-[10px] px-2 py-0.5 rounded-full font-mono uppercase bg-emerald-500/20 text-emerald-300'
+            : 'text-[10px] px-2 py-0.5 rounded-full font-mono uppercase bg-slate-800 text-slate-400';
+        });
+
+        document.querySelectorAll('[data-i18n]').forEach(function(el) {
+          var k = el.getAttribute('data-i18n');
+          if (k === 'ruleText') el.innerHTML = t(k);
+          else el.textContent = t(k);
         });
 
         var evt = state.events[activeTab];
         var st = getStatus(evt);
+
         $('heroTitle').textContent = activeTab === 'tri_alliance' ? t('triTitle') : t('swordTitle');
         $('heroDesc').textContent = t('unifiedWarning');
-        $('heroL1Utc').textContent = fmtUTC(evt.l1Time);
-        $('heroL2Utc').textContent = fmtUTC(evt.l2Time);
-        $('heroL1Local').textContent = fmtLocal24(evt.l1Time);
-        $('heroL2Local').textContent = fmtLocal24(evt.l2Time);
-        $('formL1Time').textContent = fmtUTC(evt.l1Time) + ' (' + fmtLocal24(evt.l1Time) + ')';
-        $('formL2Time').textContent = fmtUTC(evt.l2Time) + ' (' + fmtLocal24(evt.l2Time) + ')';
-        $('heroOpenUtc').textContent = fmtUTC(evt.openTime);
-        $('heroCloseUtc').textContent = fmtUTC(evt.closeTime);
+        $('heroL1Utc').textContent = fmtUtc(evt.l1Battle);
+        $('heroL1Local').textContent = fmtLocal24(evt.l1Battle);
+        $('heroL2Utc').textContent = fmtUtc(evt.l2Battle);
+        $('heroL2Local').textContent = fmtLocal24(evt.l2Battle);
+        $('heroOpenUtc').textContent = fmtUtc(evt.openTime);
+        $('heroCloseUtc').textContent = fmtUtc(evt.closeTime);
+        $('formL1Time').textContent = fmtUtc(evt.l1Battle) + ' (' + fmtLocal24(evt.l1Battle) + ')';
+        $('formL2Time').textContent = fmtUtc(evt.l2Battle) + ' (' + fmtLocal24(evt.l2Battle) + ')';
 
         var badge = $('statusBadge'), stTxt = $('statusText'), cdLbl = $('cdLabel');
-        var form = $('regForm'), lockBox = $('lockedBanner');
-
         if (st === 'open') {
           badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
-          stTxt.textContent = lang === 'zh' ? 'OPEN NOW / 報名開放中' : 'OPEN NOW / REGISTERING';
-          cdLbl.textContent = lang === 'zh' ? '距離報名截止還剩' : 'CLOSES IN';
+          stTxt.textContent = lang === 'zh' ? '報名開放中' : 'OPEN NOW';
+          cdLbl.textContent = lang === 'zh' ? '距離截止倒數' : 'CLOSES IN';
           window.__TDH_CLOCK.targetMs = new Date(evt.closeTime).getTime();
-          form.classList.remove('hidden');
-          lockBox.classList.add('hidden');
         } else if (st === 'upcoming') {
           badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30';
-          stTxt.textContent = lang === 'zh' ? 'UPCOMING / 尚未開放' : 'UPCOMING / OPENS SOON';
-          cdLbl.textContent = lang === 'zh' ? '距離報名開放還有' : 'OPENS IN';
+          stTxt.textContent = lang === 'zh' ? '即將開放' : 'OPENS SOON';
+          cdLbl.textContent = lang === 'zh' ? '距離開放倒數' : 'OPENS IN';
           window.__TDH_CLOCK.targetMs = new Date(evt.openTime).getTime();
-          form.classList.add('hidden');
-          lockBox.classList.remove('hidden');
-          $('lockedTitle').textContent = lang === 'zh' ? '報名尚未開放' : 'Registration Not Open Yet';
-          $('lockedDesc').textContent = (lang === 'zh' ? '將於 ' : 'Opens automatically at ') + fmtUTC(evt.openTime);
         } else {
           badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase bg-rose-500/20 text-rose-300 border border-rose-500/30';
-          stTxt.textContent = st === 'disabled' ? (lang === 'zh' ? 'DISABLED / 未啟用' : 'DISABLED') : (lang === 'zh' ? 'CLOSED / 已截止' : 'CLOSED');
-          cdLbl.textContent = lang === 'zh' ? '本場報名已結束' : 'REGISTRATION CLOSED';
-          window.__TDH_CLOCK.targetMs = 0;
-          form.classList.add('hidden');
-          lockBox.classList.remove('hidden');
-          $('lockedTitle').textContent = st === 'disabled' ? (lang === 'zh' ? '本活動未開放' : 'Event Disabled') : (lang === 'zh' ? '報名時間已截止' : 'Registration Closed');
-          $('lockedDesc').textContent = lang === 'zh' ? '如有緊急狀況無法出席，請提前私訊 R4 請假。' : 'Contact an R4 officer if you have an emergency.';
+          stTxt.textContent = st === 'disabled' ? (lang === 'zh' ? '本週停開' : 'DISABLED') : (lang === 'zh' ? '報名已截止' : 'CLOSED');
+          cdLbl.textContent = lang === 'zh' ? '距離開戰倒數' : 'BATTLE IN';
+          window.__TDH_CLOCK.targetMs = new Date(evt.l1Battle).getTime();
         }
         window.__TDH_CLOCK.tick();
-        updateMyReceipt();
-        renderR4RosterCol();
-      }
 
-      function applyTranslations() {
-        document.querySelectorAll('[data-i18n]').forEach(function(el) {
-          el.innerHTML = t(el.getAttribute('data-i18n'));
-        });
-        refreshUI();
-      }
-
-      // --- 5. Personal Receipt & Memory ---
-      function loadMem() {
-        try {
-          var m = JSON.parse(localStorage.getItem(KEY_MEM) || '{}');
-          if (m.gameId) $('inputGameId').value = m.gameId;
-          if (m.nickname) $('inputNickname').value = m.nickname;
-          if (m.gameId || m.nickname) $('btnClearMem').classList.remove('hidden');
-        } catch (e) {}
-      }
-
-      function updateMyReceipt() {
-        var uid = ($('inputGameId').value || '').trim();
-        var evt = state.events[activeTab];
-        var mine = uid ? evt.regs.find(function(r) { return r.gameId === uid; }) : null;
-        var box = $('myReceipt');
-        if (!mine) {
-          box.classList.add('hidden');
-          $('btnSubmit').textContent = t('btnSubmit');
-          return;
+        // Form Lock / Unlock
+        if (st === 'open') {
+          $('lockedBanner').classList.add('hidden');
+          $('regForm').classList.remove('hidden');
+        } else {
+          $('lockedBanner').classList.remove('hidden');
+          $('regForm').classList.add('hidden');
+          $('lockedTitle').textContent = st === 'upcoming'
+            ? (lang === 'zh' ? '報名尚未開放' : 'Registration Not Open Yet')
+            : (lang === 'zh' ? '報名已截止 / 本場關閉' : 'Registration Closed');
+          $('lockedDesc').textContent = (lang === 'zh' ? '開放時間：' : 'Opens: ') + fmtUtc(evt.openTime);
         }
-        $('btnSubmit').textContent = t('btnUpdate');
-        box.classList.remove('hidden');
-        $('rcptTime').textContent = fmtUTC(mine.ts);
-        $('rcptId').textContent = 'ID: ' + mine.gameId;
-        $('rcptNick').textContent = mine.nickname;
-        $('rcptBadges').innerHTML = mine.choices.map(function(c) {
-          return '<span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700 text-[11px] font-bold">' + esc(choiceText(c)) + '</span>';
-        }).join('');
-        $('btnWithdraw').classList.toggle('hidden', getStatus(evt) !== 'open');
-      }
 
-      // --- 6. Attendance Stats & R4 Roster Panel ---
-      function getStats(uid) {
-        var p = state.profiles[uid];
-        if (!p) return { att: 0, ns: 0, exc: 0, total: 0, rate: null, score: 0.75 };
-        var total = (p.att || 0) + (p.ns || 0);
-        if (total === 0) return { att: p.att || 0, ns: 0, exc: p.exc || 0, total: 0, rate: null, score: 0.75 };
-        return { att: p.att, ns: p.ns, exc: p.exc || 0, total: total, rate: Math.round((p.att / total) * 100), score: p.att / total };
-      }
+        // Strict Visitor Privacy: Zero headcount badges & zero roster column unless R4/Owner unlocked
+        var grid = $('workspaceGrid'), formCol = $('formCol'), rosterCol = $('r4RosterCol'), roleHdr = $('roleBadgeHeader');
+        if (role) {
+          roleHdr.classList.remove('hidden');
+          roleHdr.textContent = role === 'owner' ? 'OWNER' : 'R4';
+          grid.className = 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start';
+          formCol.className = 'lg:col-span-5 glass rounded-2xl p-5 sm:p-6 space-y-5';
+          rosterCol.classList.remove('hidden');
 
-      function rateBadge(uid) {
-        var s = getStats(uid);
-        if (s.rate === null) return '<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[11px]">New</span>';
-        var cls = s.rate >= 85 ? 'bg-emerald-500/20 text-emerald-300' : s.rate >= 60 ? 'bg-amber-500/20 text-amber-300' : 'bg-rose-500/20 text-rose-300';
-        return '<span class="px-1.5 py-0.5 rounded font-mono font-bold text-[11px] ' + cls + '">' + s.rate + '% (' + s.att + '/' + s.total + ')</span>';
-      }
+          var counts = { l1_main: 0, l1_sub: 0, l2_main: 0, l2_sub: 0, none: 0 };
+          evt.entries.forEach(function(e) { (e.choices || []).forEach(function(c) { if (counts[c] !== undefined) counts[c]++; }); });
+          $('badge-l1_main').textContent = counts.l1_main + '/' + evt.maxMain;
+          $('badge-l1_sub').textContent = counts.l1_sub + '/' + evt.maxSub;
+          $('badge-l2_main').textContent = counts.l2_main + '/' + evt.maxMain;
+          $('badge-l2_sub').textContent = counts.l2_sub + '/' + evt.maxSub;
+          $('badge-none').textContent = counts.none;
 
-      function renderR4RosterCol() {
-        var mount = $('r4RosterCol'), grid = $('workspaceGrid'), formCol = $('formCol');
-        var keys = ['l1_main', 'l1_sub', 'l2_main', 'l2_sub', 'none'];
-        if (!role) {
+          renderR4Roster(evt);
+        } else {
+          roleHdr.classList.add('hidden');
           grid.className = 'max-w-2xl mx-auto space-y-6';
           formCol.className = 'glass rounded-2xl p-5 sm:p-6 space-y-5';
-          mount.classList.add('hidden');
-          mount.innerHTML = '';
-          keys.forEach(function(k) { var b = $('badge-' + k); if (b) b.textContent = ''; });
-          return;
+          rosterCol.classList.add('hidden');
+          rosterCol.innerHTML = '';
+          ['l1_main', 'l1_sub', 'l2_main', 'l2_sub', 'none'].forEach(function(k) { $('badge-' + k).textContent = ''; });
         }
 
-        grid.className = 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start';
-        formCol.className = 'lg:col-span-5 glass rounded-2xl p-5 sm:p-6 space-y-5';
-        mount.classList.remove('hidden');
+        loadSavedPlayerIntoForm();
+      }
 
-        var evt = state.events[activeTab];
-        var sorted = evt.regs.slice().sort(function(a, b) {
-          if (sortMode === 'attendance') {
-            var sa = getStats(a.gameId).score, sb = getStats(b.gameId).score;
-            if (Math.abs(sb - sa) > 0.001) return sb - sa;
-          }
-          return new Date(a.ts) - new Date(b.ts);
-        });
-
-        var counts = { l1_main: 0, l1_sub: 0, l2_main: 0, l2_sub: 0, none: 0 };
-        var ranks = {};
-        sorted.forEach(function(r) {
-          ranks[r.id] = {};
-          r.choices.forEach(function(c) {
-            counts[c] = (counts[c] || 0) + 1;
-            ranks[r.id][c] = counts[c];
+      function renderR4Roster(evt) {
+        var rosterCol = $('r4RosterCol');
+        var list = evt.entries.slice();
+        if (sortMode === 'attendance') {
+          list.sort(function(a, b) {
+            var ra = getAttPct(a.gameId), rb = getAttPct(b.gameId);
+            if (rb !== ra) return rb - ra;
+            return new Date(a.timestamp) - new Date(b.timestamp);
           });
-        });
+        }
 
-        $('badge-l1_main').textContent = counts.l1_main + '/' + evt.maxMain;
-        $('badge-l1_sub').textContent = counts.l1_sub + '/' + evt.maxSub;
-        $('badge-l2_main').textContent = counts.l2_main + '/' + evt.maxMain;
-        $('badge-l2_sub').textContent = counts.l2_sub + '/' + evt.maxSub;
-        $('badge-none').textContent = String(counts.none);
+        var rows = list.length ? list.map(function(e, i) {
+          var badges = (e.choices || []).map(function(c) {
+            var cls = c.indexOf('l1') === 0 ? 'bg-amber-500/20 text-amber-300' : (c.indexOf('l2') === 0 ? 'bg-sky-500/20 text-sky-300' : 'bg-slate-800 text-slate-400');
+            return '<span class="px-2 py-0.5 rounded text-[10px] font-bold ' + cls + '">' + esc(choiceText(c)) + '</span>';
+          }).join(' ');
+          var pct = getAttPct(e.gameId);
+          return '<tr class="hover:bg-slate-800/40">' +
+            '<td class="py-2.5 px-3 font-mono text-slate-400">' + (i + 1) + '</td>' +
+            '<td class="py-2.5 px-3"><div class="font-bold text-white">' + esc(e.nickname) + '</div><div class="text-[11px] font-mono text-slate-400">' + esc(e.gameId) + ' • <span class="text-emerald-400">' + pct + '%</span></div></td>' +
+            '<td class="py-2.5 px-3"><div class="flex flex-wrap gap-1">' + badges + '</div>' + (e.note ? '<div class="text-[11px] text-slate-400 mt-0.5">' + esc(e.note) + '</div>' : '') + '</td>' +
+            '<td class="py-2.5 px-3 text-right font-mono text-[11px] text-slate-400">' + fmtUtc(e.timestamp).slice(11, 16) + '</td>' +
+          '</tr>';
+        }).join('') : '<tr><td colspan="4" class="py-8 text-center text-xs text-slate-500">No registrations yet.</td></tr>';
 
-        var rowsHtml = sorted.length === 0
-          ? '<tr><td colspan="4" class="py-8 text-center text-slate-500 text-xs">No registrations yet.</td></tr>'
-          : sorted.map(function(r, idx) {
-              var badges = r.choices.map(function(c) {
-                if (c === 'none') return '<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px]">' + esc(choiceText(c)) + '</span>';
-                var rk = ranks[r.id][c];
-                var cap = c.endsWith('_main') ? evt.maxMain : evt.maxSub;
-                var over = rk > cap;
-                return '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ' + (over ? 'bg-purple-500/20 text-purple-300' : 'bg-amber-500/20 text-amber-300') + '">' +
-                  esc(choiceText(c)) + ' #' + rk + (over ? ' Overflow' : '') + '</span>';
-              }).join(' ');
-              return '<tr class="hover:bg-slate-900/60">' +
-                '<td class="py-2.5 px-3 font-mono text-xs text-slate-500">' + (idx + 1) + '</td>' +
-                '<td class="py-2.5 px-3"><div class="font-bold text-white text-xs">' + esc(r.nickname) + '</div><div class="font-mono text-[11px] text-amber-400">' + esc(r.gameId) + '</div></td>' +
-                '<td class="py-2.5 px-3">' + rateBadge(r.gameId) + '</td>' +
-                '<td class="py-2.5 px-3"><div class="flex flex-wrap gap-1">' + badges + '</div></td>' +
-              '</tr>';
-            }).join('');
-
-        mount.innerHTML =
-          '<section class="glass rounded-2xl p-5 sm:p-6 space-y-4 border border-amber-500/30">' +
+        rosterCol.innerHTML =
+          '<section class="glass rounded-2xl p-5 sm:p-6 space-y-4">' +
             '<div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">' +
-              '<div><h2 class="text-base font-bold text-white">R4 Live Roster (' + sorted.length + ')</h2><p class="text-[11px] text-slate-400">Hidden from visitors</p></div>' +
-              '<div class="flex gap-1.5">' +
-                '<button type="button" data-action="sort-roster" data-sort="attendance" class="px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ' + (sortMode === 'attendance' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300') + '">★ By Rate</button>' +
-                '<button type="button" data-action="sort-roster" data-sort="time" class="px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ' + (sortMode === 'time' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300') + '">By Time</button>' +
-                '<button type="button" data-action="copy-roster" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold cursor-pointer">Copy</button>' +
-                '<button type="button" data-action="export-csv" class="px-2.5 py-1 rounded-lg bg-emerald-600/25 text-emerald-300 text-xs font-bold cursor-pointer">CSV</button>' +
+              '<div><h3 class="text-base font-bold text-white">R4 Live Roster (' + evt.entries.length + ')</h3><p class="text-[11px] text-slate-400">Visible only to R4 / Owner</p></div>' +
+              '<div class="flex flex-wrap gap-1.5">' +
+                '<button type="button" data-action="toggle-sort" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-amber-300 border border-slate-700 text-xs font-semibold cursor-pointer">Sort: ' + (sortMode === 'attendance' ? 'Attendance %' : 'Time') + '</button>' +
+                '<button type="button" data-action="export-csv" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-semibold cursor-pointer">Export CSV</button>' +
+                '<button type="button" data-action="lock-role" class="px-2.5 py-1.5 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-semibold cursor-pointer">Lock R4</button>' +
               '</div>' +
             '</div>' +
-            '<div class="grid grid-cols-2 gap-3 text-xs">' +
-              '<div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><div class="text-amber-300 font-bold">Legion 1</div><div class="font-mono font-bold text-white mt-1">Main ' + counts.l1_main + '/' + evt.maxMain + ' • Sub ' + counts.l1_sub + '/' + evt.maxSub + '</div></div>' +
-              '<div class="p-3 rounded-xl bg-slate-950 border border-slate-800"><div class="text-sky-300 font-bold">Legion 2</div><div class="font-mono font-bold text-white mt-1">Main ' + counts.l2_main + '/' + evt.maxMain + ' • Sub ' + counts.l2_sub + '/' + evt.maxSub + '</div></div>' +
+            '<div class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 max-h-[520px]">' +
+              '<table class="w-full text-left border-collapse text-xs"><thead><tr class="border-b border-slate-800 bg-slate-900 text-slate-400"><th class="py-2 px-3">#</th><th class="py-2 px-3">Player / Rate</th><th class="py-2 px-3">Selection</th><th class="py-2 px-3 text-right">UTC</th></tr></thead><tbody class="divide-y divide-slate-800">' + rows + '</tbody></table>' +
             '</div>' +
-            '<div class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950"><table class="w-full text-left border-collapse"><thead><tr class="border-b border-slate-800 bg-slate-900 text-[11px] text-slate-400"><th class="py-2 px-3">#</th><th class="py-2 px-3">Player</th><th class="py-2 px-3">Rate</th><th class="py-2 px-3">Assignment</th></tr></thead><tbody class="divide-y divide-slate-800">' + rowsHtml + '</tbody></table></div>' +
           '</section>';
       }
 
-      // --- 7. Admin Modal, Two-Tier Setup, Roll Call & Directory ---
-      function fill24HSelects() {
-        var hrs = '', mins = '';
-        for (var h = 0; h < 24; h++) hrs += '<option value="' + pad(h) + '">' + pad(h) + '</option>';
-        for (var m = 0; m < 60; m++) mins += '<option value="' + pad(m) + '">' + pad(m) + '</option>';
-        ['cfgL1H', 'cfgL2H', 'cfgOpenH', 'cfgCloseH'].forEach(function(id) { if ($(id)) $(id).innerHTML = hrs; });
-        ['cfgL1M', 'cfgL2M', 'cfgOpenM', 'cfgCloseM'].forEach(function(id) { if ($(id)) $(id).innerHTML = mins; });
+      function getAttPct(uid) {
+        var rec = state.directory[uid];
+        if (!rec) return 100;
+        var denom = (rec.attended || 0) + (rec.noShow || 0);
+        return denom > 0 ? Math.round((rec.attended / denom) * 100) : 100;
       }
 
-      function setPickerFromISO(prefix, iso) {
-        var d = new Date(iso || Date.now());
-        $(prefix + 'D').value = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
-        $(prefix + 'H').value = pad(d.getUTCHours());
-        $(prefix + 'M').value = pad(d.getUTCMinutes());
+      // --- 5. Player Memory & Registration ---
+      function loadSavedPlayerIntoForm() {
+        var mem = null;
+        try { mem = JSON.parse(localStorage.getItem(KEY_MEM) || 'null'); } catch (e) {}
+        var evt = state.events[activeTab];
+        if (mem && mem.gameId) {
+          $('btnClearMem').classList.remove('hidden');
+          if (!$('inputGameId').value) $('inputGameId').value = mem.gameId;
+          if (!$('inputNickname').value) $('inputNickname').value = mem.nickname || '';
+
+          var existing = evt.entries.find(function(x) { return x.gameId === mem.gameId; });
+          if (existing) {
+            $('btnSubmit').textContent = t('btnUpdate');
+            $('myReceipt').classList.remove('hidden');
+            $('rcptId').textContent = existing.gameId;
+            $('rcptNick').textContent = existing.nickname;
+            $('rcptTime').textContent = fmtUtc(existing.timestamp);
+            $('rcptBadges').innerHTML = (existing.choices || []).map(function(c) {
+              return '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200 font-semibold">' + esc(choiceText(c)) + '</span>';
+            }).join('');
+            $('btnWithdraw').classList.toggle('hidden', getStatus(evt) !== 'open');
+            return;
+          }
+        } else {
+          $('btnClearMem').classList.add('hidden');
+        }
+        $('btnSubmit').textContent = t('btnSubmit');
+        $('myReceipt').classList.add('hidden');
       }
 
-      function getISOFromPicker(prefix, fallback) {
-        var ds = $(prefix + 'D').value, hs = $(prefix + 'H').value, ms = $(prefix + 'M').value;
-        if (!ds) return fallback;
-        var p = ds.split('-').map(Number);
-        return new Date(Date.UTC(p[0], p[1] - 1, p[2], Number(hs), Number(ms), 0)).toISOString();
-      }
+      document.querySelectorAll('.choice-cb').forEach(function(cb) {
+        cb.addEventListener('change', function() {
+          if (!cb.checked) return;
+          var v = cb.value;
+          if (v === 'none') {
+            document.querySelectorAll('.choice-cb').forEach(function(o) { if (o !== cb) o.checked = false; });
+          } else {
+            var noneCb = document.querySelector('.choice-cb[value="none"]');
+            if (noneCb) noneCb.checked = false;
+            var conflict = { l1_main: 'l1_sub', l1_sub: 'l1_main', l2_main: 'l2_sub', l2_sub: 'l2_main' }[v];
+            if (conflict) {
+              var cEl = document.querySelector('.choice-cb[value="' + conflict + '"]');
+              if (cEl) cEl.checked = false;
+            }
+          }
+        });
+      });
 
-      function openAdmin() {
-        var modal = $('adminModal');
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-        adminTab = activeTab;
-
-        if (role) {
-          showUnlockedAdmin();
+      $('regForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        var evt = state.events[activeTab];
+        if (getStatus(evt) !== 'open') return;
+        if (Date.now() - lastSubmitMs < 3000) {
+          toast(lang === 'zh' ? '請稍候 3 秒再重複送出' : 'Please wait 3 seconds before resubmitting.');
           return;
         }
-        if (!state.ownerHash || !state.r4Hash) {
-          $('admFirstSetup').classList.remove('hidden');
-          $('admLoginBox').classList.add('hidden');
-          $('admUnlockedBox').classList.add('hidden');
-        } else {
-          $('admFirstSetup').classList.add('hidden');
-          $('admLoginBox').classList.remove('hidden');
-          $('admUnlockedBox').classList.add('hidden');
-          $('admPassInput').value = '';
-          checkLockoutUI();
+        var uid = $('inputGameId').value.trim();
+        var nick = $('inputNickname').value.trim();
+        if (!/^\d{6,15}$/.test(uid)) {
+          toast(lang === 'zh' ? '⚠️ 遊戲 ID 必須為 6～15 碼純數字' : '⚠️ Game ID must be 6–15 digits only.');
+          return;
         }
-      }
+        if (!nick) return;
+        var choices = Array.from(document.querySelectorAll('.choice-cb:checked')).map(function(c) { return c.value; });
+        if (!choices.length) {
+          toast(lang === 'zh' ? '⚠️ 請至少選擇一項參與選項' : '⚠️ Please select at least one option.');
+          return;
+        }
+        lastSubmitMs = Date.now();
+        var nowIso = new Date().toISOString();
+        var idx = evt.entries.findIndex(function(x) { return x.gameId === uid; });
+        var record = {
+          gameId: uid,
+          nickname: nick,
+          choices: choices,
+          note: $('inputNote').value.trim(),
+          timestamp: nowIso,
+          rollCall: idx >= 0 ? (evt.entries[idx].rollCall || 'pending') : 'pending'
+        };
+        if (idx >= 0) evt.entries[idx] = record;
+        else evt.entries.push(record);
 
-      function closeAdmin() {
-        $('adminModal').classList.add('hidden');
-        $('adminModal').classList.remove('flex');
-      }
-
-      function checkLockoutUI() {
-        var rem = lockUntil - Date.now();
-        var box = $('lockoutNotice'), btn = $('btnVerifyLogin');
-        if (rem > 0) {
-          box.classList.remove('hidden');
-          box.textContent = '🔒 Locked for ' + Math.ceil(rem / 1000) + 's due to failed attempts.';
-          btn.disabled = true;
+        if (!state.directory[uid]) {
+          state.directory[uid] = { gameId: uid, nickname: nick, attended: 0, noShow: 0, excused: 0, history: [] };
         } else {
-          box.classList.add('hidden');
-          btn.disabled = false;
+          state.directory[uid].nickname = nick;
+        }
+
+        try { localStorage.setItem(KEY_MEM, JSON.stringify({ gameId: uid, nickname: nick })); } catch (err) {}
+        saveState();
+        refreshUI();
+        toast(lang === 'zh' ? '✅ 報名資料已成功儲存並同步！' : '✅ Registration submitted & synced!');
+      });
+
+      // --- 6. Admin Console & Two-Tier Security ---
+      function openAdminModal() {
+        $('adminModal').classList.remove('hidden');
+        $('adminModal').classList.add('flex');
+        $('admFirstSetup').classList.add('hidden');
+        $('admLoginBox').classList.add('hidden');
+        $('admUnlockedBox').classList.add('hidden');
+
+        if (!state.security || !state.security.ownerHash || !state.security.r4Hash) {
+          $('admFirstSetup').classList.remove('hidden');
+        } else if (role) {
+          showUnlockedAdmin();
+        } else {
+          $('admLoginBox').classList.remove('hidden');
+          $('admPassInput').value = '';
+          setTimeout(function() { $('admPassInput').focus(); }, 60);
         }
       }
 
@@ -1225,380 +1303,383 @@
         $('admFirstSetup').classList.add('hidden');
         $('admLoginBox').classList.add('hidden');
         $('admUnlockedBox').classList.remove('hidden');
-
-        var badge = $('roleBadgeHeader');
-        badge.classList.remove('hidden');
-        badge.textContent = role === 'owner' ? 'OWNER MASTER' : 'R4 MODE';
-
         if (role === 'owner') {
+          $('secRoleTag').textContent = 'OWNER UNLOCKED';
+          $('secRoleTag').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40';
           $('secLockedMsg').classList.add('hidden');
           $('secOwnerTools').classList.remove('hidden');
-          $('secRoleTag').textContent = 'OWNER ACCESS';
-          $('secRoleTag').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300';
         } else {
+          $('secRoleTag').textContent = 'R4 READ-ONLY';
+          $('secRoleTag').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400';
           $('secLockedMsg').classList.remove('hidden');
           $('secOwnerTools').classList.add('hidden');
-          $('secRoleTag').textContent = 'LOCKED (R4 READ-ONLY)';
-          $('secRoleTag').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400';
         }
         loadAdminEventForm(adminTab);
         renderDirectory();
         renderArchive();
       }
 
+      function populate24HSelects() {
+        ['cfgL1', 'cfgL2', 'cfgOpen', 'cfgClose'].forEach(function(p) {
+          var hSel = $(p + 'H'), mSel = $(p + 'M');
+          if (!hSel || !mSel) return;
+          hSel.innerHTML = ''; mSel.innerHTML = '';
+          for (var h = 0; h < 24; h++) {
+            var o = document.createElement('option'); o.value = pad(h); o.textContent = pad(h); hSel.appendChild(o);
+          }
+          for (var m = 0; m < 60; m++) {
+            var o2 = document.createElement('option'); o2.value = pad(m); o2.textContent = pad(m); mSel.appendChild(o2);
+          }
+        });
+      }
+
+      function set24HFields(prefix, iso) {
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) d = new Date();
+        $(prefix + 'D').value = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+        $(prefix + 'H').value = pad(d.getUTCHours());
+        $(prefix + 'M').value = pad(d.getUTCMinutes());
+      }
+
+      function read24HFields(prefix) {
+        var dStr = $(prefix + 'D').value;
+        var hStr = $(prefix + 'H').value || '00';
+        var mStr = $(prefix + 'M').value || '00';
+        return new Date(dStr + 'T' + hStr + ':' + mStr + ':00Z').toISOString();
+      }
+
       function loadAdminEventForm(evtId) {
         adminTab = evtId;
         ['tri_alliance', 'sword_land'].forEach(function(id) {
-          var b = $('admEvt-' + id), p = $('admEvtBadge-' + id);
-          var ev = state.events[id];
-          b.className = 'p-2.5 rounded-xl border text-left flex items-center justify-between text-xs font-bold cursor-pointer ' +
-            (adminTab === id ? 'border-amber-500 bg-amber-500/15 text-white' : 'border-slate-700 bg-slate-900 text-slate-400');
-          p.textContent = ev.enabled ? 'ON' : 'OFF';
-          p.className = 'px-2 py-0.5 rounded text-[10px] ' + (ev.enabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-500');
+          var btn = $('admEvt-' + id), bdg = $('admEvtBadge-' + id);
+          var on = state.events[id].enabled;
+          btn.className = id === evtId
+            ? 'p-2.5 rounded-xl border border-amber-500 bg-amber-500/15 text-left flex items-center justify-between text-xs font-bold text-white cursor-pointer'
+            : 'p-2.5 rounded-xl border border-slate-800 bg-slate-950 text-left flex items-center justify-between text-xs font-bold text-slate-400 cursor-pointer';
+          bdg.textContent = on ? 'ON' : 'OFF';
+          bdg.className = on ? 'px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-300' : 'px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-500';
         });
+        var e = state.events[evtId];
+        $('cfgEnabled').checked = !!e.enabled;
+        set24HFields('cfgL1', e.l1Battle);
+        set24HFields('cfgL2', e.l2Battle);
+        set24HFields('cfgOpen', e.openTime);
+        set24HFields('cfgClose', e.closeTime);
+        $('cfgMaxMain').value = e.maxMain;
+        $('cfgMaxSub').value = e.maxSub;
 
-        var evt = state.events[evtId];
-        $('cfgEnabled').checked = !!evt.enabled;
-        setPickerFromISO('cfgL1', evt.l1Time);
-        setPickerFromISO('cfgL2', evt.l2Time);
-        setPickerFromISO('cfgOpen', evt.openTime);
-        setPickerFromISO('cfgClose', evt.closeTime);
-        $('cfgMaxMain').value = evt.maxMain;
-        $('cfgMaxSub').value = evt.maxSub;
-
-        var list = $('admRollCallList');
-        if (evt.regs.length === 0) {
-          list.innerHTML = '<div class="p-4 text-center text-xs text-slate-500">No registrations in this event.</div>';
+        var rcList = $('admRollCallList');
+        if (!e.entries.length) {
+          rcList.innerHTML = '<div class="p-4 text-center text-xs text-slate-500">No entries in current session.</div>';
         } else {
-          list.innerHTML = evt.regs.map(function(r) {
+          rcList.innerHTML = e.entries.map(function(ent) {
+            var st = ent.rollCall || 'pending';
             return '<div class="p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">' +
-              '<div><span class="font-bold text-white">' + esc(r.nickname) + '</span> <span class="font-mono text-amber-400">[' + esc(r.gameId) + ']</span> ' + rateBadge(r.gameId) + '</div>' +
+              '<div><span class="font-bold text-white">' + esc(ent.nickname) + '</span> <span class="font-mono text-slate-400">(' + esc(ent.gameId) + ')</span></div>' +
               '<div class="flex gap-1">' +
-                '<button type="button" data-action="mark-status" data-rid="' + r.id + '" data-st="Checked-In" class="px-2 py-1 rounded cursor-pointer ' + (r.status === 'Checked-In' ? 'bg-sky-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-300') + '">Attended</button>' +
-                '<button type="button" data-action="mark-status" data-rid="' + r.id + '" data-st="Excused" class="px-2 py-1 rounded cursor-pointer ' + (r.status === 'Excused' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-300') + '">Excused</button>' +
-                '<button type="button" data-action="mark-status" data-rid="' + r.id + '" data-st="No-Show" class="px-2 py-1 rounded cursor-pointer ' + (r.status === 'No-Show' ? 'bg-rose-500 text-white font-bold' : 'bg-slate-800 text-slate-300') + '">No-Show</button>' +
-              '</div></div>';
+                '<button type="button" data-action="rc-mark" data-uid="' + esc(ent.gameId) + '" data-val="attended" class="px-2 py-1 rounded text-[11px] font-bold cursor-pointer ' + (st === 'attended' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300') + '">Attended</button>' +
+                '<button type="button" data-action="rc-mark" data-uid="' + esc(ent.gameId) + '" data-val="noshow" class="px-2 py-1 rounded text-[11px] font-bold cursor-pointer ' + (st === 'noshow' ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-300') + '">No-Show</button>' +
+                '<button type="button" data-action="rc-mark" data-uid="' + esc(ent.gameId) + '" data-val="excused" class="px-2 py-1 rounded text-[11px] font-bold cursor-pointer ' + (st === 'excused' ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300') + '">Excused</button>' +
+              '</div>' +
+            '</div>';
           }).join('');
         }
       }
 
       function renderDirectory() {
-        var kw = ($('dirSearch').value || '').trim().toLowerCase();
-        var arr = Object.values(state.profiles).filter(function(p) {
-          return !kw || p.gameId.includes(kw) || (p.nickname || '').toLowerCase().includes(kw);
+        var q = ($('dirSearch').value || '').trim().toLowerCase();
+        var items = Object.values(state.directory || {}).filter(function(m) {
+          return !q || m.gameId.toLowerCase().includes(q) || (m.nickname || '').toLowerCase().includes(q);
         });
-        $('dirBody').innerHTML = arr.length === 0
-          ? '<tr><td colspan="5" class="py-4 text-center text-slate-500">No records</td></tr>'
-          : arr.map(function(p) {
-              return '<tr>' +
-                '<td class="py-2 px-3 font-mono text-amber-400">' + esc(p.gameId) + '</td>' +
-                '<td class="py-2 px-3 font-bold text-white">' + esc(p.nickname) + '</td>' +
-                '<td class="py-2 px-3">' + rateBadge(p.gameId) + '</td>' +
-                '<td class="py-2 px-3 text-center font-mono">' + (p.att || 0) + ' / ' + (p.ns || 0) + ' / ' + (p.exc || 0) + '</td>' +
-                '<td class="py-2 px-3 text-right"><button type="button" data-action="ask-del-member" data-uid="' + esc(p.gameId) + '" class="px-2 py-0.5 rounded bg-rose-600/25 text-rose-300 text-[11px] font-bold cursor-pointer">Delete</button></td>' +
-              '</tr>';
-            }).join('');
+        $('dirBody').innerHTML = items.length ? items.map(function(m) {
+          var pct = getAttPct(m.gameId);
+          return '<tr>' +
+            '<td class="py-2 px-3 font-mono text-slate-300">' + esc(m.gameId) + '</td>' +
+            '<td class="py-2 px-3 font-bold text-white">' + esc(m.nickname) + '</td>' +
+            '<td class="py-2 px-3 font-mono font-bold text-emerald-400">' + pct + '%</td>' +
+            '<td class="py-2 px-3 text-center font-mono text-slate-300">' + (m.attended || 0) + ' / ' + (m.noShow || 0) + ' / ' + (m.excused || 0) + '</td>' +
+            '<td class="py-2 px-3 text-right"><button type="button" data-action="ask-del-member" data-uid="' + esc(m.gameId) + '" class="px-2 py-1 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[11px] font-bold cursor-pointer">Delete</button></td>' +
+          '</tr>';
+        }).join('') : '<tr><td colspan="5" class="py-6 text-center text-slate-500">No member records found.</td></tr>';
       }
 
       function renderArchive() {
-        var box = $('arcList');
-        if (!state.history || state.history.length === 0) {
-          box.innerHTML = '<div class="p-4 text-center text-xs text-slate-500 border border-slate-800 rounded-xl">No archived matches yet.</div>';
-          return;
-        }
-        box.innerHTML = state.history.map(function(h) {
+        var list = state.archive || [];
+        $('arcList').innerHTML = list.length ? list.map(function(a) {
           return '<div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs">' +
-            '<div><div class="font-bold text-white">' + (h.eventId === 'sword_land' ? '⚔️ Sword Land' : '❄️ Tri Alliance') + ' <span class="font-mono text-slate-400 ml-1">' + fmtUTC(h.settledAt) + '</span></div>' +
-            '<div class="text-slate-400 mt-0.5">Total: ' + h.participants.length + ' • Attended: ' + h.attended + ' • No-Show: ' + h.noShow + '</div></div>' +
-            '<button type="button" data-action="ask-del-arc" data-aid="' + h.id + '" class="px-2.5 py-1 rounded bg-rose-600/25 text-rose-300 text-[11px] font-bold cursor-pointer">Delete</button>' +
+            '<div><div class="font-bold text-white">' + esc(a.eventName) + '</div><div class="font-mono text-slate-400">' + esc(a.settledAt) + ' • ' + a.count + ' players</div></div>' +
+            '<button type="button" data-action="ask-del-arc" data-id="' + esc(a.id) + '" class="px-2.5 py-1 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[11px] font-bold cursor-pointer">Delete</button>' +
           '</div>';
-        }).join('');
+        }).join('') : '<div class="p-6 text-center text-xs text-slate-500">No archived matches yet.</div>';
       }
 
-      // --- 8. Global Event Delegation ---
-      document.addEventListener('click', function(e) {
-        if (e.target && e.target.id === 'adminModal') { closeAdmin(); return; }
-        if (e.target && e.target.id === 'historyModal') { $('historyModal').classList.add('hidden'); $('historyModal').classList.remove('flex'); return; }
-        if (e.target && e.target.id === 'delModal') { $('delModal').classList.add('hidden'); $('delModal').classList.remove('flex'); return; }
+      function lookupPersonalHistory(uid) {
+        var box = $('histResult');
+        if (!/^\d{6,15}$/.test(uid)) {
+          box.innerHTML = '<div class="p-4 text-center text-xs text-rose-300 bg-rose-500/10 rounded-xl">Please enter a valid 6–15 digit numeric Game ID.</div>';
+          return;
+        }
+        var rec = state.directory[uid];
+        if (!rec) {
+          box.innerHTML = '<div class="p-5 text-center text-xs text-slate-400 bg-slate-950 rounded-xl border border-slate-800">No attendance history found for UID <span class="font-mono text-white">' + esc(uid) + '</span>.</div>';
+          return;
+        }
+        var pct = getAttPct(uid);
+        var histRows = (rec.history || []).slice().reverse().map(function(h) {
+          return '<div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between text-xs">' +
+            '<div><div class="font-bold text-white">' + esc(h.eventName) + '</div><div class="font-mono text-[11px] text-slate-400">' + esc(h.date) + '</div></div>' +
+            '<span class="px-2 py-0.5 rounded text-[11px] font-bold uppercase ' + (h.status === 'attended' ? 'bg-emerald-500/20 text-emerald-300' : (h.status === 'noshow' ? 'bg-rose-500/20 text-rose-300' : 'bg-sky-500/20 text-sky-300')) + '">' + esc(h.status) + '</span>' +
+          '</div>';
+        }).join('');
 
+        box.innerHTML =
+          '<div class="p-4 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">' +
+            '<div><div class="text-sm font-bold text-white">' + esc(rec.nickname) + '</div><div class="text-xs font-mono text-slate-400">UID: ' + esc(rec.gameId) + '</div></div>' +
+            '<div class="text-right"><div class="text-xl font-black font-mono text-emerald-400">' + pct + '%</div><div class="text-[11px] text-slate-400">Att ' + (rec.attended || 0) + ' • NS ' + (rec.noShow || 0) + ' • Exc ' + (rec.excused || 0) + '</div></div>' +
+          '</div>' +
+          '<div class="space-y-1.5">' + (histRows || '<div class="text-xs text-slate-500 text-center py-3">No settled match logs yet.</div>') + '</div>';
+      }
+
+      // --- 7. Single Global Event Delegation ---
+      document.addEventListener('click', function(e) {
         var el = e.target.closest('[data-action]');
         if (!el) return;
         var act = el.getAttribute('data-action');
 
-        if (act === 'toggle-lang') {
+        if (act === 'force-sync') {
+          forceManualSync();
+        } else if (act === 'toggle-lang') {
           lang = lang === 'en' ? 'zh' : 'en';
-          document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
-          applyTranslations();
-          toast(lang === 'zh' ? '已切換為繁體中文' : 'Switched to English');
+          refreshUI();
+          if (role) { loadAdminEventForm(adminTab); renderDirectory(); renderArchive(); }
         } else if (act === 'switch-tab') {
           activeTab = el.getAttribute('data-tab');
           refreshUI();
+        } else if (act === 'clear-memory') {
+          try { localStorage.removeItem(KEY_MEM); } catch (err) {}
+          $('inputGameId').value = '';
+          $('inputNickname').value = '';
+          refreshUI();
+          toast(lang === 'zh' ? '已清除本機記憶' : 'Cleared saved player info');
+        } else if (act === 'withdraw-reg') {
+          var mem = null;
+          try { mem = JSON.parse(localStorage.getItem(KEY_MEM) || 'null'); } catch (err) {}
+          if (mem && mem.gameId) {
+            var evt = state.events[activeTab];
+            evt.entries = evt.entries.filter(function(x) { return x.gameId !== mem.gameId; });
+            saveState();
+            refreshUI();
+            toast(lang === 'zh' ? '已撤回本場報名' : 'Registration withdrawn');
+          }
         } else if (act === 'open-admin') {
-          openAdmin();
+          openAdminModal();
         } else if (act === 'close-admin') {
-          closeAdmin();
+          $('adminModal').classList.add('hidden');
+          $('adminModal').classList.remove('flex');
         } else if (act === 'complete-setup') {
-          var o1 = ($('setupOwner1').value || '').trim(), o2 = ($('setupOwner2').value || '').trim();
-          var r1 = ($('setupR4_1').value || '').trim(), r2 = ($('setupR4_2').value || '').trim();
-          if (o1.length < 6 || r1.length < 6) { toast('⚠️ Keys must be at least 6 characters'); return; }
-          if (o1 !== o2 || r1 !== r2) { toast('⚠️ Confirmation passwords do not match'); return; }
-          if (o1 === r1) { toast('⚠️ Owner Master Key and R4 Password must differ'); return; }
-          state.ownerHash = sha256(o1);
-          state.r4Hash = sha256(r1);
-          saveState();
+          var o1 = $('setupOwner1').value, o2 = $('setupOwner2').value;
+          var r1 = $('setupR4_1').value, r2 = $('setupR4_2').value;
+          if (o1.length < 6 || r1.length < 6) {
+            toast(lang === 'zh' ? '⚠️ 兩組密碼皆須至少 6 個字元' : '⚠️ Both keys must be at least 6 characters.');
+            return;
+          }
+          if (o1 !== o2 || r1 !== r2) {
+            toast(lang === 'zh' ? '⚠️ 兩次輸入的確認密碼不一致' : '⚠️ Confirmation passwords do not match.');
+            return;
+          }
+          if (o1 === r1) {
+            toast(lang === 'zh' ? '⚠️ 最高管理員主金鑰不可與 R4 協作密碼相同' : '⚠️ Owner Master Key must differ from R4 password.');
+            return;
+          }
+          state.security.ownerHash = hashCred(o1);
+          state.security.r4Hash = hashCred(r1);
           role = 'owner';
+          saveState();
           showUnlockedAdmin();
           refreshUI();
-          toast('👑 Two-tier SHA-256 keys initialized!');
+          toast(lang === 'zh' ? '👑 雙層加密金鑰設定完成！' : '👑 Two-tier encrypted keys initialized!');
         } else if (act === 'verify-login') {
-          if (lockUntil > Date.now()) { checkLockoutUI(); return; }
-          var pwd = ($('admPassInput').value || '').trim();
-          if (!pwd) return;
-          var h = sha256(pwd);
-          $('admPassInput').value = '';
-          if (h === state.ownerHash || h === state.r4Hash) {
-            failCount = 0; lockUntil = 0;
-            role = h === state.ownerHash ? 'owner' : 'r4';
-            showUnlockedAdmin();
-            refreshUI();
-            toast(role === 'owner' ? '👑 Unlocked as Owner Master' : '✅ Unlocked as R4 Co-Admin');
+          if (Date.now() < lockUntil) {
+            var secLeft = Math.ceil((lockUntil - Date.now()) / 1000);
+            $('lockoutNotice').textContent = 'Too many failed attempts. Locked for ' + secLeft + 's.';
+            $('lockoutNotice').classList.remove('hidden');
+            return;
+          }
+          var val = $('admPassInput').value;
+          var h = hashCred(val);
+          if (h === state.security.ownerHash) {
+            failCount = 0; $('lockoutNotice').classList.add('hidden');
+            role = 'owner'; showUnlockedAdmin(); refreshUI();
+            toast(lang === 'zh' ? '👑 已以最高管理員身分登入' : '👑 Unlocked as Owner');
+          } else if (h === state.security.r4Hash) {
+            failCount = 0; $('lockoutNotice').classList.add('hidden');
+            role = 'r4'; showUnlockedAdmin(); refreshUI();
+            toast(lang === 'zh' ? '🛡️ 已以 R4 幹部身分登入' : '🛡️ Unlocked as R4 Co-Admin');
           } else {
             failCount++;
-            if (failCount >= 5) { lockUntil = Date.now() + 60000; checkLockoutUI(); }
-            toast('⚠️ Invalid credential (' + Math.max(0, 5 - failCount) + ' attempts left)');
+            if (failCount >= 5) {
+              lockUntil = Date.now() + 60000;
+              failCount = 0;
+              $('lockoutNotice').textContent = 'Locked for 60s due to repeated invalid attempts.';
+              $('lockoutNotice').classList.remove('hidden');
+            } else {
+              toast(lang === 'zh' ? '❌ 密碼或金鑰錯誤' : '❌ Invalid key or password');
+            }
           }
+        } else if (act === 'lock-role') {
+          role = null;
+          refreshUI();
+          toast(lang === 'zh' ? '已鎖定 R4 檢視權限' : 'R4 session locked');
         } else if (act === 'adm-subtab') {
           var sub = el.getAttribute('data-subtab');
-          ['events', 'directory', 'archive'].forEach(function(k) {
-            $('subtab-' + k).className = 'py-2 rounded-lg text-xs font-bold cursor-pointer ' + (k === sub ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white');
-            $('pane-' + k).classList.toggle('hidden', k !== sub);
+          ['events', 'directory', 'archive'].forEach(function(s) {
+            $('pane-' + s).classList.toggle('hidden', s !== sub);
+            $('subtab-' + s).className = s === sub
+              ? 'py-2 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 cursor-pointer'
+              : 'py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white cursor-pointer';
           });
         } else if (act === 'adm-select-evt') {
           loadAdminEventForm(el.getAttribute('data-evt'));
         } else if (act === 'save-exit-admin') {
-          var evt = state.events[adminTab];
-          evt.enabled = $('cfgEnabled').checked;
-          evt.l1Time = getISOFromPicker('cfgL1', evt.l1Time);
-          evt.l2Time = getISOFromPicker('cfgL2', evt.l2Time);
-          evt.openTime = getISOFromPicker('cfgOpen', evt.openTime);
-          evt.closeTime = getISOFromPicker('cfgClose', evt.closeTime);
-          evt.maxMain = Number($('cfgMaxMain').value) || 30;
-          evt.maxSub = Number($('cfgMaxSub').value) || 10;
+          var eObj = state.events[adminTab];
+          eObj.enabled = $('cfgEnabled').checked;
+          eObj.l1Battle = read24HFields('cfgL1');
+          eObj.l2Battle = read24HFields('cfgL2');
+          eObj.openTime = read24HFields('cfgOpen');
+          eObj.closeTime = read24HFields('cfgClose');
+          eObj.maxMain = Math.max(5, parseInt($('cfgMaxMain').value, 10) || 30);
+          eObj.maxSub = Math.max(1, parseInt($('cfgMaxSub').value, 10) || 10);
           saveState();
           refreshUI();
-          closeAdmin();
-          toast('✅ 24H UTC Schedule & settings saved!');
-        } else if (act === 'mark-status') {
-          var rid = el.getAttribute('data-rid'), st = el.getAttribute('data-st');
-          var reg = state.events[adminTab].regs.find(function(x) { return x.id === rid; });
-          if (reg) { reg.status = st; saveState(); loadAdminEventForm(adminTab); renderR4RosterCol(); }
+          $('adminModal').classList.add('hidden');
+          $('adminModal').classList.remove('flex');
+          toast(lang === 'zh' ? '✅ 設定已儲存並退出後台' : '✅ Settings saved & exited admin');
+        } else if (act === 'rc-mark') {
+          var uid2 = el.getAttribute('data-uid');
+          var val2 = el.getAttribute('data-val');
+          var ent = state.events[adminTab].entries.find(function(x) { return x.gameId === uid2; });
+          if (ent) { ent.rollCall = val2; saveState(); loadAdminEventForm(adminTab); }
         } else if (act === 'settle-match') {
           var ev = state.events[adminTab];
-          if (ev.regs.length === 0) { toast('⚠️ No registrations to settle'); return; }
-          ev.regs.forEach(function(r) {
-            if (!state.profiles[r.gameId]) state.profiles[r.gameId] = { gameId: r.gameId, nickname: r.nickname, att: 0, ns: 0, exc: 0 };
-            var p = state.profiles[r.gameId];
-            p.nickname = r.nickname;
-            if (r.settled === r.status) return;
-            if (r.settled === 'Checked-In') p.att = Math.max(0, p.att - 1);
-            if (r.settled === 'No-Show') p.ns = Math.max(0, p.ns - 1);
-            if (r.settled === 'Excused') p.exc = Math.max(0, p.exc - 1);
-            if (r.status === 'Checked-In') { p.att++; r.settled = 'Checked-In'; }
-            else if (r.status === 'No-Show') { p.ns++; r.settled = 'No-Show'; }
-            else if (r.status === 'Excused') { p.exc++; r.settled = 'Excused'; }
+          if (!ev.entries.length) { toast('No entries to settle.'); return; }
+          var dateStr = fmtUtc(ev.l1Battle);
+          var evTitle = adminTab === 'tri_alliance' ? 'Tri Alliance Battles' : 'Sword Land';
+          ev.entries.forEach(function(ent) {
+            var st = ent.rollCall || 'attended';
+            var m = state.directory[ent.gameId] || { gameId: ent.gameId, nickname: ent.nickname, attended: 0, noShow: 0, excused: 0, history: [] };
+            m.nickname = ent.nickname;
+            if (st === 'attended') m.attended = (m.attended || 0) + 1;
+            else if (st === 'noshow') m.noShow = (m.noShow || 0) + 1;
+            else m.excused = (m.excused || 0) + 1;
+            m.history = m.history || [];
+            m.history.push({ eventName: evTitle, date: dateStr, status: st });
+            state.directory[ent.gameId] = m;
           });
-          state.history.unshift({
-            id: 'arc-' + Date.now(),
-            eventId: ev.id,
-            settledAt: new Date().toISOString(),
-            attended: ev.regs.filter(function(x) { return x.status === 'Checked-In'; }).length,
-            noShow: ev.regs.filter(function(x) { return x.status === 'No-Show'; }).length,
-            participants: ev.regs.map(function(x) { return { gameId: x.gameId, nickname: x.nickname, status: x.status }; })
-          });
+          state.archive.unshift({ id: 'arc_' + Date.now(), eventName: evTitle, settledAt: dateStr, count: ev.entries.length });
           saveState();
           renderDirectory();
           renderArchive();
-          renderR4RosterCol();
-          toast('✅ Attendance settled & archived!');
-        } else if (act === 'clear-roster') {
-          state.events[adminTab].regs = [];
-          saveState();
-          loadAdminEventForm(adminTab);
           refreshUI();
-          toast('🗑️ Event roster cleared (Attendance memory kept)');
+          toast(lang === 'zh' ? '✅ 本場出勤已結算並封存！' : '✅ Match settled & archived!');
+        } else if (act === 'clear-roster') {
+          pendingDel = { type: 'roster', evtId: adminTab };
+          $('delSummary').textContent = (adminTab === 'tri_alliance' ? 'Tri Alliance Battles' : 'Sword Land') + ' (' + state.events[adminTab].entries.length + ' entries)';
+          $('delModal').classList.remove('hidden'); $('delModal').classList.add('flex');
         } else if (act === 'rotate-r4') {
           if (role !== 'owner') return;
-          var a = ($('rotR4_1').value || '').trim(), b = ($('rotR4_2').value || '').trim();
-          if (a.length < 6 || a !== b) { toast('⚠️ Invalid or mismatched R4 password'); return; }
-          var nh = sha256(a);
-          if (nh === state.ownerHash) { toast('⚠️ Cannot match Owner Master Key'); return; }
-          state.r4Hash = nh; saveState();
+          var nr1 = $('rotR4_1').value, nr2 = $('rotR4_2').value;
+          if (nr1.length < 6 || nr1 !== nr2) { toast('Invalid or mismatched R4 password (min 6 chars).'); return; }
+          state.security.r4Hash = hashCred(nr1);
           $('rotR4_1').value = ''; $('rotR4_2').value = '';
-          toast('🔐 R4 Co-Admin Password updated!');
+          saveState();
+          toast(lang === 'zh' ? '✅ R4 協作密碼已更新' : '✅ R4 Co-Admin password rotated');
         } else if (act === 'rotate-owner') {
           if (role !== 'owner') return;
-          var cur = ($('rotOwnCur').value || '').trim(), n1 = ($('rotOwn1').value || '').trim(), n2 = ($('rotOwn2').value || '').trim();
-          if (sha256(cur) !== state.ownerHash) { toast('⚠️ Current Master Key incorrect'); return; }
-          if (n1.length < 6 || n1 !== n2) { toast('⚠️ New Master Key invalid or mismatched'); return; }
-          var oh = sha256(n1);
-          if (oh === state.r4Hash) { toast('⚠️ Cannot match R4 Password'); return; }
-          state.ownerHash = oh; saveState();
+          var cur = $('rotOwnCur').value, no1 = $('rotOwn1').value, no2 = $('rotOwn2').value;
+          if (hashCred(cur) !== state.security.ownerHash) { toast('Current Owner Master Key is incorrect.'); return; }
+          if (no1.length < 6 || no1 !== no2) { toast('New Owner Master Key invalid or mismatched (min 6 chars).'); return; }
+          state.security.ownerHash = hashCred(no1);
           $('rotOwnCur').value = ''; $('rotOwn1').value = ''; $('rotOwn2').value = '';
-          toast('👑 Owner Master Key updated!');
+          saveState();
+          toast(lang === 'zh' ? '👑 最高管理員主金鑰已更新' : '👑 Owner Master Key rotated');
         } else if (act === 'ask-del-member') {
-          var uid = el.getAttribute('data-uid');
-          var prof = state.profiles[uid];
-          if (!prof) return;
-          pendingDel = { type: 'member', id: uid };
-          $('delSummary').textContent = prof.nickname + ' [UID: ' + prof.gameId + ']';
+          var delUid = el.getAttribute('data-uid');
+          var mObj = state.directory[delUid];
+          if (!mObj) return;
+          pendingDel = { type: 'member', uid: delUid };
+          $('delSummary').textContent = mObj.nickname + ' (UID: ' + mObj.gameId + ') • Rate: ' + getAttPct(delUid) + '%';
           $('delModal').classList.remove('hidden'); $('delModal').classList.add('flex');
         } else if (act === 'ask-del-arc') {
-          var aid = el.getAttribute('data-aid');
-          pendingDel = { type: 'arc', id: aid };
-          $('delSummary').textContent = 'Archive ID: ' + aid;
+          var arcId = el.getAttribute('data-id');
+          pendingDel = { type: 'archive', id: arcId };
+          $('delSummary').textContent = 'Archive ID: ' + arcId;
           $('delModal').classList.remove('hidden'); $('delModal').classList.add('flex');
         } else if (act === 'close-del') {
           pendingDel = null;
           $('delModal').classList.add('hidden'); $('delModal').classList.remove('flex');
         } else if (act === 'confirm-del') {
-          if (!pendingDel) return;
-          if (pendingDel.type === 'member') { delete state.profiles[pendingDel.id]; renderDirectory(); renderR4RosterCol(); }
-          else { state.history = state.history.filter(function(h) { return h.id !== pendingDel.id; }); renderArchive(); }
-          saveState();
+          if (pendingDel) {
+            if (pendingDel.type === 'member') {
+              delete state.directory[pendingDel.uid];
+              renderDirectory();
+            } else if (pendingDel.type === 'roster') {
+              state.events[pendingDel.evtId].entries = [];
+              loadAdminEventForm(pendingDel.evtId);
+            } else if (pendingDel.type === 'archive') {
+              state.archive = state.archive.filter(function(a) { return a.id !== pendingDel.id; });
+              renderArchive();
+            }
+            saveState();
+            refreshUI();
+            toast(lang === 'zh' ? '🗑️ 紀錄已刪除' : '🗑️ Record deleted');
+          }
           pendingDel = null;
           $('delModal').classList.add('hidden'); $('delModal').classList.remove('flex');
-          toast('🗑️ Deleted successfully');
         } else if (act === 'open-history') {
           $('historyModal').classList.remove('hidden'); $('historyModal').classList.add('flex');
-          $('histUidInput').value = ($('inputGameId').value || '').trim();
-          lookupHistory();
+          var mem2 = null;
+          try { mem2 = JSON.parse(localStorage.getItem(KEY_MEM) || 'null'); } catch (err) {}
+          if (mem2 && mem2.gameId) {
+            $('histUidInput').value = mem2.gameId;
+            lookupPersonalHistory(mem2.gameId);
+          }
         } else if (act === 'close-history') {
           $('historyModal').classList.add('hidden'); $('historyModal').classList.remove('flex');
         } else if (act === 'lookup-history') {
-          lookupHistory();
-        } else if (act === 'clear-memory') {
-          localStorage.removeItem(KEY_MEM);
-          $('inputGameId').value = ''; $('inputNickname').value = '';
-          $('btnClearMem').classList.add('hidden');
-          updateMyReceipt();
-        } else if (act === 'withdraw-reg') {
-          var uidW = ($('inputGameId').value || '').trim();
-          var evW = state.events[activeTab];
-          evW.regs = evW.regs.filter(function(r) { return r.gameId !== uidW; });
-          saveState();
+          lookupPersonalHistory($('histUidInput').value.trim());
+        } else if (act === 'toggle-sort') {
+          sortMode = sortMode === 'attendance' ? 'time' : 'attendance';
           refreshUI();
-          toast('✅ Registration withdrawn');
-        } else if (act === 'sort-roster') {
-          sortMode = el.getAttribute('data-sort');
-          renderR4RosterCol();
         } else if (act === 'export-csv') {
-          var evCsv = state.events[activeTab];
-          var lines = ['Index,GameID,Nickname,Choices,Status,UTC_Time'];
-          evCsv.regs.forEach(function(r, i) {
-            lines.push((i + 1) + ',"' + r.gameId + '","' + r.nickname.replace(/"/g, '""') + '","' + r.choices.join('+') + '",' + r.status + ',"' + fmtUTC(r.ts) + '"');
-          });
-          var blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+          if (!role) return;
+          var ev2 = state.events[activeTab];
+          var csv = '\uFEFFUID,Nickname,AttendanceRate,Choices,Note,TimestampUTC\n' + ev2.entries.map(function(x) {
+            return '"' + x.gameId + '","' + (x.nickname || '').replace(/"/g, '""') + '","' + getAttPct(x.gameId) + '%","' +
+              (x.choices || []).map(choiceText).join(' + ') + '","' + (x.note || '').replace(/"/g, '""') + '","' + fmtUtc(x.timestamp) + '"';
+          }).join('\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
           var a = document.createElement('a');
           a.href = URL.createObjectURL(blob);
-          a.download = 'TDH_' + activeTab + '_Roster.csv';
+          a.download = 'TDH_' + activeTab + '_roster.csv';
           a.click();
-          toast('📥 CSV Exported');
-        } else if (act === 'copy-roster') {
-          var evCp = state.events[activeTab];
-          var txt = '[TDH] ' + activeTab.toUpperCase() + ' (' + evCp.regs.length + ')\n' +
-            evCp.regs.map(function(r, i) { return (i + 1) + '. [' + r.gameId + '] ' + r.nickname + ' - ' + r.choices.map(choiceText).join('+'); }).join('\n');
-          var ta = document.createElement('textarea');
-          ta.value = txt; document.body.appendChild(ta); ta.select();
-          try { document.execCommand('copy'); toast('📋 Copied to clipboard'); } catch (err) {}
-          document.body.removeChild(ta);
         }
       });
 
-      function lookupHistory() {
-        var uid = ($('histUidInput').value || '').trim();
-        var res = $('histResult');
-        if (!uid) { res.innerHTML = '<div class="p-4 text-center text-xs text-slate-400">Enter your Numeric Game ID above.</div>'; return; }
-        var prof = state.profiles[uid];
-        var matches = [];
-        state.history.forEach(function(h) {
-          var m = (h.participants || []).find(function(p) { return p.gameId === uid; });
-          if (m) matches.push({ evt: h.eventId, time: h.settledAt, status: m.status });
-        });
-        if (!prof && matches.length === 0) {
-          res.innerHTML = '<div class="p-4 text-center text-xs text-slate-400">No attendance history found for UID ' + esc(uid) + '.</div>';
-          return;
-        }
-        var s = getStats(uid);
-        res.innerHTML =
-          '<div class="p-3.5 rounded-xl bg-slate-950 border border-sky-500/30 space-y-2 text-xs">' +
-            '<div class="flex justify-between font-bold text-white"><span>' + esc(prof ? prof.nickname : uid) + ' [' + esc(uid) + ']</span>' + rateBadge(uid) + '</div>' +
-            '<div class="grid grid-cols-3 gap-2 text-center font-mono pt-1">' +
-              '<div class="p-2 rounded bg-slate-900"><div class="text-emerald-400 font-bold">' + s.att + '</div><div class="text-[10px] text-slate-400">Attended</div></div>' +
-              '<div class="p-2 rounded bg-slate-900"><div class="text-rose-400 font-bold">' + s.ns + '</div><div class="text-[10px] text-slate-400">No-Show</div></div>' +
-              '<div class="p-2 rounded bg-slate-900"><div class="text-amber-300 font-bold">' + s.exc + '</div><div class="text-[10px] text-slate-400">Excused</div></div>' +
-            '</div>' +
-          '</div>' +
-          matches.map(function(m) {
-            return '<div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex justify-between text-xs"><span>' +
-              (m.evt === 'sword_land' ? '⚔️ Sword Land' : '❄️ Tri Alliance') + ' • ' + fmtUTC(m.time) + '</span><span class="font-bold text-amber-300">' + esc(m.status) + '</span></div>';
-          }).join('');
-      }
-
-      // Smart Mutual Exclusion on Checkboxes
-      document.addEventListener('change', function(e) {
-        if (!e.target.classList.contains('choice-cb')) return;
-        var val = e.target.value;
-        var boxes = document.querySelectorAll('.choice-cb');
-        if (val === 'none' && e.target.checked) {
-          boxes.forEach(function(b) { if (b.value !== 'none') b.checked = false; });
-        } else if (e.target.checked) {
-          boxes.forEach(function(b) {
-            if (b.value === 'none') b.checked = false;
-            if (val === 'l1_main' && b.value === 'l1_sub') b.checked = false;
-            if (val === 'l1_sub' && b.value === 'l1_main') b.checked = false;
-            if (val === 'l2_main' && b.value === 'l2_sub') b.checked = false;
-            if (val === 'l2_sub' && b.value === 'l2_main') b.checked = false;
+      $('dirSearch').addEventListener('input', renderDirectory);
+      $('admPassInput').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') { e.preventDefault(); $('btnVerifyLogin').click(); }
+      });
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+          ['adminModal', 'historyModal', 'delModal'].forEach(function(id) {
+            $(id).classList.add('hidden'); $(id).classList.remove('flex');
           });
         }
       });
 
-      // Form Submit
-      $('regForm').addEventListener('submit', function(e) {
-        e.preventDefault();
-        if (Date.now() - lastSubmitMs < 5000) { toast('⏳ Please wait 5 seconds between submissions'); return; }
-        var uid = ($('inputGameId').value || '').trim();
-        var nick = ($('inputNickname').value || '').trim();
-        var note = ($('inputNote').value || '').trim();
-        var choices = Array.from(document.querySelectorAll('.choice-cb:checked')).map(function(c) { return c.value; });
-
-        if (!/^\d{6,15}$/.test(uid)) { toast('⚠️ Game ID must be 6–15 digits only'); return; }
-        if (choices.length === 0) { toast('⚠️ Select at least one option'); return; }
-
-        lastSubmitMs = Date.now();
-        try { localStorage.setItem(KEY_MEM, JSON.stringify({ gameId: uid, nickname: nick })); } catch (err) {}
-        $('btnClearMem').classList.remove('hidden');
-
-        if (!state.profiles[uid]) state.profiles[uid] = { gameId: uid, nickname: nick, att: 0, ns: 0, exc: 0 };
-        else state.profiles[uid].nickname = nick;
-
-        var evt = state.events[activeTab];
-        var idx = evt.regs.findIndex(function(r) { return r.gameId === uid; });
-        var entry = { id: idx !== -1 ? evt.regs[idx].id : String(Date.now()), gameId: uid, nickname: nick, choices: choices, note: note, ts: new Date().toISOString(), status: 'Confirmed', settled: null };
-        if (idx !== -1) evt.regs[idx] = entry;
-        else evt.regs.push(entry);
-
-        saveState();
-        refreshUI();
-        toast('✅ Registration synced to cloud for [' + uid + '] ' + nick);
-      });
-
-      $('inputGameId').addEventListener('input', updateMyReceipt);
-      $('dirSearch').addEventListener('input', renderDirectory);
-
-      // Initialize
-      fill24HSelects();
-      loadMem();
-      applyTranslations();
+      // Boot
+      populate24HSelects();
+      refreshUI();
       initCloudSync();
     })();
   </script>
