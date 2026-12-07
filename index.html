@@ -170,7 +170,7 @@
 
           <!-- Legion 1 & 2 Match Times -->
           <div id="heroBattleTimesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <div class="px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1">
+            <div id="heroL1Card" class="px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1">
               <div class="flex items-center justify-between text-xs">
                 <span class="text-amber-300 font-bold" data-i18n="l1BattleLabel">🛡️ Legion 1 Battle Time</span>
                 <span id="heroL1Local" class="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-slate-950 text-slate-300 border border-slate-700">Local 24H: --:--</span>
@@ -178,7 +178,7 @@
               <div id="heroL1Utc" class="font-mono tabular-nums text-white font-bold text-xs sm:text-sm">----/--/-- --:-- UTC</div>
             </div>
 
-            <div class="px-3.5 py-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-1">
+            <div id="heroL2Card" class="px-3.5 py-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-1">
               <div class="flex items-center justify-between text-xs">
                 <span class="text-sky-300 font-bold" data-i18n="l2BattleLabel">⚔️ Legion 2 Battle Time</span>
                 <span id="heroL2Local" class="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-slate-950 text-slate-300 border border-slate-700">Local 24H: --:--</span>
@@ -260,7 +260,7 @@
             </div>
 
             <!-- Legion 1 -->
-            <div class="p-3 rounded-xl bg-slate-950/90 border border-amber-500/25 space-y-2">
+            <div id="formL1Box" class="p-3 rounded-xl bg-slate-950/90 border border-amber-500/25 space-y-2">
               <div class="flex flex-wrap items-center justify-between gap-1 text-[11px]">
                 <span class="font-bold text-amber-400" data-i18n="grpL1">LEGION 1</span>
                 <span id="formL1Time" class="font-mono text-amber-300">-- UTC</span>
@@ -288,7 +288,7 @@
             </div>
 
             <!-- Legion 2 -->
-            <div class="p-3 rounded-xl bg-slate-950/90 border border-sky-500/25 space-y-2">
+            <div id="formL2Box" class="p-3 rounded-xl bg-slate-950/90 border border-sky-500/25 space-y-2">
               <div class="flex flex-wrap items-center justify-between gap-1 text-[11px]">
                 <span class="font-bold text-sky-400" data-i18n="grpL2">LEGION 2</span>
                 <span id="formL2Time" class="font-mono text-sky-300">-- UTC</span>
@@ -451,12 +451,22 @@
 
           <!-- 24H UTC Time Settings -->
           <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-xs font-bold uppercase text-amber-400" data-i18n="cfgHdr">24-Hour UTC Schedule & Capacity</span>
-              <label class="inline-flex items-center gap-2 text-xs font-bold text-emerald-400 cursor-pointer">
-                <input type="checkbox" id="cfgEnabled" class="w-4 h-4 accent-emerald-500" />
-                <span data-i18n="cfgEnableLbl">Enable Event</span>
-              </label>
+              <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400 cursor-pointer">
+                  <input type="checkbox" id="cfgEnabled" class="w-4 h-4 accent-emerald-500" />
+                  <span data-i18n="cfgEnableLbl">Enable Event</span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 cursor-pointer">
+                  <input type="checkbox" id="cfgL1Enabled" class="w-4 h-4 accent-amber-500" />
+                  <span data-i18n="cfgL1EnableLbl">Legion 1</span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 text-xs font-bold text-sky-300 cursor-pointer">
+                  <input type="checkbox" id="cfgL2Enabled" class="w-4 h-4 accent-sky-500" />
+                  <span data-i18n="cfgL2EnableLbl">Legion 2</span>
+                </label>
+              </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -729,6 +739,8 @@
         events: {
           tri_alliance: {
             enabled: true,
+            l1Enabled: true,
+            l2Enabled: true,
             l1Battle: new Date(now.getTime() + 50 * 3600000).toISOString(),
             l2Battle: new Date(now.getTime() + 55 * 3600000).toISOString(),
             openTime: new Date(now.getTime() - 2 * 3600000).toISOString(),
@@ -740,6 +752,8 @@
           },
           sword_land: {
             enabled: true,
+            l1Enabled: true,
+            l2Enabled: true,
             l1Battle: new Date(now.getTime() + 98 * 3600000).toISOString(),
             l2Battle: new Date(now.getTime() + 103 * 3600000).toISOString(),
             openTime: new Date(now.getTime() - 1 * 3600000).toISOString(),
@@ -976,6 +990,8 @@
           subArc: 'History Archive',
           cfgHdr: '24-Hour UTC Schedule & Capacity',
           cfgEnableLbl: 'Enable Event',
+          cfgL1EnableLbl: 'Legion 1',
+          cfgL2EnableLbl: 'Legion 2',
           cfgL1Lbl: 'Legion 1 Battle (24H UTC)',
           cfgL2Lbl: 'Legion 2 Battle (24H UTC)',
           cfgOpenLbl: 'Signup Opens (24H UTC)',
@@ -1075,6 +1091,8 @@
           subArc: 'Archiv',
           cfgHdr: '24-Stunden-UTC-Zeitplan & Kapazität',
           cfgEnableLbl: 'Event aktivieren',
+          cfgL1EnableLbl: 'Legion 1',
+          cfgL2EnableLbl: 'Legion 2',
           cfgL1Lbl: 'Legion 1 Kampf (24H UTC)',
           cfgL2Lbl: 'Legion 2 Kampf (24H UTC)',
           cfgOpenLbl: 'Anmeldung öffnet (24H UTC)',
@@ -1174,6 +1192,8 @@
           subArc: '이전 기록 보관함',
           cfgHdr: '24시간제 UTC 일정 및 정원 설정',
           cfgEnableLbl: '이벤트 활성화',
+          cfgL1EnableLbl: '1군단 오픈',
+          cfgL2EnableLbl: '2군단 오픈',
           cfgL1Lbl: '1군단 전투 시간 (24H UTC)',
           cfgL2Lbl: '2군단 전투 시간 (24H UTC)',
           cfgOpenLbl: '신청 시작 (24H UTC)',
@@ -1273,6 +1293,8 @@
           subArc: '過去アーカイブ',
           cfgHdr: '24時間制 UTC スケジュール＆定員設定',
           cfgEnableLbl: 'このイベントを有効化',
+          cfgL1EnableLbl: '第1軍団',
+          cfgL2EnableLbl: '第2軍団',
           cfgL1Lbl: '第1軍団 開戦時間 (24H UTC)',
           cfgL2Lbl: '第2軍団 開戦時間 (24H UTC)',
           cfgOpenLbl: '受付開始 (24H UTC)',
@@ -1372,6 +1394,8 @@
           subArc: '歷史活動封存',
           cfgHdr: '24 小時制 UTC 時間與目標編制設定',
           cfgEnableLbl: '啟用此活動報名',
+          cfgL1EnableLbl: '開啟軍團 1',
+          cfgL2EnableLbl: '開啟軍團 2',
           cfgL1Lbl: '軍團 1 開戰時間 (24H UTC)',
           cfgL2Lbl: '軍團 2 開戰時間 (24H UTC)',
           cfgOpenLbl: '報名開放時間 (24H UTC)',
@@ -1471,6 +1495,8 @@
           subArc: '历史活动封存',
           cfgHdr: '24 小时制 UTC 时间与目标编制设置',
           cfgEnableLbl: '启用此活动报名',
+          cfgL1EnableLbl: '开启军团 1',
+          cfgL2EnableLbl: '开启军团 2',
           cfgL1Lbl: '军团 1 开战时间 (24H UTC)',
           cfgL2Lbl: '军团 2 开战时间 (24H UTC)',
           cfgOpenLbl: '报名开放时间 (24H UTC)',
@@ -1570,6 +1596,8 @@
           subArc: 'Archives',
           cfgHdr: 'Planification 24H UTC & Capacité',
           cfgEnableLbl: 'Activer l’événement',
+          cfgL1EnableLbl: 'Légion 1',
+          cfgL2EnableLbl: 'Légion 2',
           cfgL1Lbl: 'Bataille Légion 1 (24H UTC)',
           cfgL2Lbl: 'Bataille Légion 2 (24H UTC)',
           cfgOpenLbl: 'Ouverture Inscriptions (24H UTC)',
@@ -1669,6 +1697,8 @@
           subArc: 'Archivo',
           cfgHdr: 'Horarios 24H UTC y Capacidad',
           cfgEnableLbl: 'Habilitar Evento',
+          cfgL1EnableLbl: 'Legión 1',
+          cfgL2EnableLbl: 'Legión 2',
           cfgL1Lbl: 'Batalla Legión 1 (24H UTC)',
           cfgL2Lbl: 'Batalla Legión 2 (24H UTC)',
           cfgOpenLbl: 'Apertura Registro (24H UTC)',
@@ -1768,6 +1798,8 @@
           subArc: 'Arquivo',
           cfgHdr: 'Horários 24H UTC e Capacidade',
           cfgEnableLbl: 'Ativar Evento',
+          cfgL1EnableLbl: 'Legião 1',
+          cfgL2EnableLbl: 'Legião 2',
           cfgL1Lbl: 'Batalha Legião 1 (24H UTC)',
           cfgL2Lbl: 'Batalha Legião 2 (24H UTC)',
           cfgOpenLbl: 'Abertura Inscrição (24H UTC)',
@@ -1867,6 +1899,8 @@
           subArc: 'الأرشيف',
           cfgHdr: 'جدول UTC 24 ساعة والسعة',
           cfgEnableLbl: 'تفعيل الحدث',
+          cfgL1EnableLbl: 'الفيلق 1',
+          cfgL2EnableLbl: 'الفيلق 2',
           cfgL1Lbl: 'معركة الفيلق 1 (24H UTC)',
           cfgL2Lbl: 'معركة الفيلق 2 (24H UTC)',
           cfgOpenLbl: 'فتح التسجيل (24H UTC)',
@@ -1966,6 +2000,8 @@
           subArc: 'Geçmiş Arşivi',
           cfgHdr: '24 Saatlik UTC Takvimi & Kapasite',
           cfgEnableLbl: 'Etkinliği Etkinleştir',
+          cfgL1EnableLbl: '1. Lejyon',
+          cfgL2EnableLbl: '2. Lejyon',
           cfgL1Lbl: '1. Lejyon Savaşı (24S UTC)',
           cfgL2Lbl: '2. Lejyon Savaşı (24S UTC)',
           cfgOpenLbl: 'Kayıt Açılışı (24S UTC)',
@@ -2065,6 +2101,8 @@
           subArc: 'Archivio',
           cfgHdr: 'Programmazione 24H UTC e Capacità',
           cfgEnableLbl: 'Abilita Evento',
+          cfgL1EnableLbl: 'Legione 1',
+          cfgL2EnableLbl: 'Legione 2',
           cfgL1Lbl: 'Battaglia Legione 1 (24H UTC)',
           cfgL2Lbl: 'Battaglia Legione 2 (24H UTC)',
           cfgOpenLbl: 'Apertura Iscrizioni (24H UTC)',
@@ -2164,6 +2202,8 @@
           subArc: 'Archiwum',
           cfgHdr: 'Harmonogram 24H UTC i Limity',
           cfgEnableLbl: 'Włącz wydarzenie',
+          cfgL1EnableLbl: 'Legion 1',
+          cfgL2EnableLbl: 'Legion 2',
           cfgL1Lbl: 'Bitwa Legionu 1 (24H UTC)',
           cfgL2Lbl: 'Bitwa Legionu 2 (24H UTC)',
           cfgOpenLbl: 'Otwarcie zapisów (24H UTC)',
@@ -2263,6 +2303,8 @@
           subArc: 'คลังประวัติ',
           cfgHdr: 'ตั้งค่าเวลา 24 ชม. UTC และจำนวนรับ',
           cfgEnableLbl: 'เปิดใช้งานกิจกรรมนี้',
+          cfgL1EnableLbl: 'กองทัพ 1',
+          cfgL2EnableLbl: 'กองทัพ 2',
           cfgL1Lbl: 'เวลารบกองทัพ 1 (24H UTC)',
           cfgL2Lbl: 'เวลารบกองทัพ 2 (24H UTC)',
           cfgOpenLbl: 'เปิดรับสมัคร (24H UTC)',
@@ -2362,6 +2404,8 @@
           subArc: 'Arsip Riwayat',
           cfgHdr: 'Jadwal 24 Jam UTC & Kapasitas',
           cfgEnableLbl: 'Aktifkan Acara',
+          cfgL1EnableLbl: 'Legiun 1',
+          cfgL2EnableLbl: 'Legiun 2',
           cfgL1Lbl: 'Pertempuran Legiun 1 (24H UTC)',
           cfgL2Lbl: 'Pertempuran Legiun 2 (24H UTC)',
           cfgOpenLbl: 'Buka Pendaftaran (24H UTC)',
@@ -2411,8 +2455,12 @@
       }
 
       // --- 4. UI Rendering & Status ---
+      function isL1On(evt) { return evt && evt.l1Enabled !== false; }
+      function isL2On(evt) { return evt && evt.l2Enabled !== false; }
+
       function getStatus(evt) {
         if (!evt || !evt.enabled) return 'disabled';
+        if (!isL1On(evt) && !isL2On(evt)) return 'disabled';
         var nowMs = Date.now();
         var o = new Date(evt.openTime).getTime();
         var c = new Date(evt.closeTime).getTime();
@@ -2464,11 +2512,29 @@
         $('heroSignupWindowRow').classList.toggle('hidden', isDisabled);
         $('heroCountdownBox').classList.toggle('hidden', isDisabled);
 
+        var l1On = isL1On(evt);
+        var l2On = isL2On(evt);
+
         if (isDisabled) {
           badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase bg-slate-800 text-slate-300 border border-slate-600';
           stTxt.textContent = t('statusDisabled');
           window.__TDH_CLOCK.targetMs = 0;
         } else {
+          $('heroL1Card').classList.toggle('hidden', !l1On);
+          $('heroL2Card').classList.toggle('hidden', !l2On);
+          $('heroBattleTimesGrid').className = (l1On && l2On)
+            ? 'grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1'
+            : 'grid grid-cols-1 gap-3 pt-1';
+
+          $('formL1Box').classList.toggle('hidden', !l1On);
+          $('formL2Box').classList.toggle('hidden', !l2On);
+          if (!l1On) {
+            document.querySelectorAll('.choice-cb[value^="l1_"]').forEach(function(cb) { cb.checked = false; });
+          }
+          if (!l2On) {
+            document.querySelectorAll('.choice-cb[value^="l2_"]').forEach(function(cb) { cb.checked = false; });
+          }
+
           $('heroL1Utc').textContent = fmtUtc(evt.l1Battle);
           $('heroL1Local').textContent = fmtLocal24(evt.l1Battle);
           $('heroL2Utc').textContent = fmtUtc(evt.l2Battle);
@@ -2492,7 +2558,8 @@
             badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase bg-rose-500/20 text-rose-300 border border-rose-500/30';
             stTxt.textContent = t('statusClosed');
             cdLbl.textContent = t('cdBattleIn');
-            window.__TDH_CLOCK.targetMs = new Date(evt.l1Battle).getTime();
+            var targetBattleIso = l1On ? evt.l1Battle : evt.l2Battle;
+            window.__TDH_CLOCK.targetMs = new Date(targetBattleIso).getTime();
           }
         }
         window.__TDH_CLOCK.tick();
@@ -2614,37 +2681,41 @@
               '</div>' +
             '</div>' +
 
-            '<!-- Legion 1 Roster -->' +
-            '<div class="space-y-2">' +
-              '<div class="flex flex-wrap items-center justify-between gap-2 px-1">' +
-                '<div class="flex items-center gap-2">' +
-                  '<span class="text-xs font-extrabold uppercase tracking-wider text-amber-400">' + (lang === 'zh' ? '🛡️ 軍團 1 報名名單 (Legion 1)' : '🛡️ LEGION 1 ROSTER') + '</span>' +
-                  '<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">' + (lang === 'zh' ? '正式 ' : 'Main ') + l1MainCnt + '/' + evt.maxMain + ' • ' + (lang === 'zh' ? '替補 ' : 'Sub ') + l1SubCnt + '/' + evt.maxSub + '</span>' +
+            ((isL1On(evt) || l1List.length > 0) ? (
+              '<!-- Legion 1 Roster -->' +
+              '<div class="space-y-2">' +
+                '<div class="flex flex-wrap items-center justify-between gap-2 px-1">' +
+                  '<div class="flex items-center gap-2">' +
+                    '<span class="text-xs font-extrabold uppercase tracking-wider text-amber-400">' + (lang === 'zh' ? '🛡️ 軍團 1 報名名單 (Legion 1)' : '🛡️ LEGION 1 ROSTER') + (!isL1On(evt) ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">OFF</span>' : '') + '</span>' +
+                    '<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">' + (lang === 'zh' ? '正式 ' : 'Main ') + l1MainCnt + '/' + evt.maxMain + ' • ' + (lang === 'zh' ? '替補 ' : 'Sub ') + l1SubCnt + '/' + evt.maxSub + '</span>' +
+                  '</div>' +
+                  '<span class="text-[11px] font-mono text-slate-400">' + fmtUtc(evt.l1Battle) + '</span>' +
                 '</div>' +
-                '<span class="text-[11px] font-mono text-slate-400">' + fmtUtc(evt.l1Battle) + '</span>' +
-              '</div>' +
-              '<div class="overflow-x-auto rounded-xl border border-amber-500/30 bg-slate-950 max-h-[280px]">' +
-                '<table class="w-full text-left border-collapse text-xs"><thead><tr class="border-b border-slate-800 bg-slate-900 text-slate-400"><th class="py-2 px-3">#</th><th class="py-2 px-3">Player / Rate</th><th class="py-2 px-3">Legion 1 Role</th><th class="py-2 px-3 text-right">UTC</th></tr></thead><tbody class="divide-y divide-slate-800">' +
-                  buildLegionTable(l1List, 'l1', lang === 'zh' ? '尚無成員報名軍團 1' : 'No registrations for Legion 1 yet.') +
-                '</tbody></table>' +
-              '</div>' +
-            '</div>' +
+                '<div class="overflow-x-auto rounded-xl border border-amber-500/30 bg-slate-950 max-h-[280px]">' +
+                  '<table class="w-full text-left border-collapse text-xs"><thead><tr class="border-b border-slate-800 bg-slate-900 text-slate-400"><th class="py-2 px-3">#</th><th class="py-2 px-3">Player / Rate</th><th class="py-2 px-3">Legion 1 Role</th><th class="py-2 px-3 text-right">UTC</th></tr></thead><tbody class="divide-y divide-slate-800">' +
+                    buildLegionTable(l1List, 'l1', lang === 'zh' ? '尚無成員報名軍團 1' : 'No registrations for Legion 1 yet.') +
+                  '</tbody></table>' +
+                '</div>' +
+              '</div>'
+            ) : '') +
 
-            '<!-- Legion 2 Roster -->' +
-            '<div class="space-y-2">' +
-              '<div class="flex flex-wrap items-center justify-between gap-2 px-1">' +
-                '<div class="flex items-center gap-2">' +
-                  '<span class="text-xs font-extrabold uppercase tracking-wider text-sky-400">' + (lang === 'zh' ? '⚔️ 軍團 2 報名名單 (Legion 2)' : '⚔️ LEGION 2 ROSTER') + '</span>' +
-                  '<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">' + (lang === 'zh' ? '正式 ' : 'Main ') + l2MainCnt + '/' + evt.maxMain + ' • ' + (lang === 'zh' ? '替補 ' : 'Sub ') + l2SubCnt + '/' + evt.maxSub + '</span>' +
+            ((isL2On(evt) || l2List.length > 0) ? (
+              '<!-- Legion 2 Roster -->' +
+              '<div class="space-y-2">' +
+                '<div class="flex flex-wrap items-center justify-between gap-2 px-1">' +
+                  '<div class="flex items-center gap-2">' +
+                    '<span class="text-xs font-extrabold uppercase tracking-wider text-sky-400">' + (lang === 'zh' ? '⚔️ 軍團 2 報名名單 (Legion 2)' : '⚔️ LEGION 2 ROSTER') + (!isL2On(evt) ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">OFF</span>' : '') + '</span>' +
+                    '<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">' + (lang === 'zh' ? '正式 ' : 'Main ') + l2MainCnt + '/' + evt.maxMain + ' • ' + (lang === 'zh' ? '替補 ' : 'Sub ') + l2SubCnt + '/' + evt.maxSub + '</span>' +
+                  '</div>' +
+                  '<span class="text-[11px] font-mono text-slate-400">' + fmtUtc(evt.l2Battle) + '</span>' +
                 '</div>' +
-                '<span class="text-[11px] font-mono text-slate-400">' + fmtUtc(evt.l2Battle) + '</span>' +
-              '</div>' +
-              '<div class="overflow-x-auto rounded-xl border border-sky-500/30 bg-slate-950 max-h-[280px]">' +
-                '<table class="w-full text-left border-collapse text-xs"><thead><tr class="border-b border-slate-800 bg-slate-900 text-slate-400"><th class="py-2 px-3">#</th><th class="py-2 px-3">Player / Rate</th><th class="py-2 px-3">Legion 2 Role</th><th class="py-2 px-3 text-right">UTC</th></tr></thead><tbody class="divide-y divide-slate-800">' +
-                  buildLegionTable(l2List, 'l2', lang === 'zh' ? '尚無成員報名軍團 2' : 'No registrations for Legion 2 yet.') +
-                '</tbody></table>' +
-              '</div>' +
-            '</div>' +
+                '<div class="overflow-x-auto rounded-xl border border-sky-500/30 bg-slate-950 max-h-[280px]">' +
+                  '<table class="w-full text-left border-collapse text-xs"><thead><tr class="border-b border-slate-800 bg-slate-900 text-slate-400"><th class="py-2 px-3">#</th><th class="py-2 px-3">Player / Rate</th><th class="py-2 px-3">Legion 2 Role</th><th class="py-2 px-3 text-right">UTC</th></tr></thead><tbody class="divide-y divide-slate-800">' +
+                    buildLegionTable(l2List, 'l2', lang === 'zh' ? '尚無成員報名軍團 2' : 'No registrations for Legion 2 yet.') +
+                  '</tbody></table>' +
+                '</div>' +
+              '</div>'
+            ) : '') +
 
             noneHtml +
           '</section>';
@@ -2851,6 +2922,8 @@
         var dObj = adminDrafts[adminTab];
         if (!dObj) return;
         dObj.enabled = $('cfgEnabled').checked;
+        dObj.l1Enabled = $('cfgL1Enabled').checked;
+        dObj.l2Enabled = $('cfgL2Enabled').checked;
         try { dObj.l1Battle = read24HFields('cfgL1'); } catch (err) {}
         try { dObj.l2Battle = read24HFields('cfgL2'); } catch (err) {}
         try { dObj.openTime = read24HFields('cfgOpen'); } catch (err) {}
@@ -2875,6 +2948,8 @@
         });
         var e = adminDrafts[evtId];
         $('cfgEnabled').checked = !!e.enabled;
+        $('cfgL1Enabled').checked = e.l1Enabled !== false;
+        $('cfgL2Enabled').checked = e.l2Enabled !== false;
         set24HFields('cfgL1', e.l1Battle);
         set24HFields('cfgL2', e.l2Battle);
         set24HFields('cfgOpen', e.openTime);
@@ -3116,6 +3191,8 @@
             var targetEvt = state.events[id];
             if (dObj && targetEvt) {
               targetEvt.enabled = !!dObj.enabled;
+              targetEvt.l1Enabled = dObj.l1Enabled !== false;
+              targetEvt.l2Enabled = dObj.l2Enabled !== false;
               targetEvt.l1Battle = dObj.l1Battle;
               targetEvt.l2Battle = dObj.l2Battle;
               targetEvt.openTime = dObj.openTime;
