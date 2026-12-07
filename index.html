@@ -168,22 +168,30 @@
             <span data-i18n="heroDisabledMsg">This event is currently closed/disabled. Next battle schedule (24H UTC) will be announced by R4.</span>
           </div>
 
-          <!-- Legion 1 & 2 Match Times -->
+          <!-- Legion 1 & 2 Match Times (Unified 24H UTC + Device Local Date/Time) -->
           <div id="heroBattleTimesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div id="heroL1Card" class="px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1">
               <div class="flex items-center justify-between text-xs">
                 <span class="text-amber-300 font-bold" data-i18n="l1BattleLabel">🛡️ Legion 1 Battle Time</span>
-                <span id="heroL1Local" class="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-slate-950 text-slate-300 border border-slate-700">Local 24H: --:--</span>
+                <span id="heroL1ClosedPill" class="hidden text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-700" data-i18n="legionClosedBadge">CLOSED</span>
               </div>
               <div id="heroL1Utc" class="font-mono tabular-nums text-white font-bold text-xs sm:text-sm">----/--/-- --:-- UTC</div>
+              <div id="heroL1LocalRow" class="pt-0.5">
+                <span id="heroL1Local" class="inline-block text-[11px] font-mono tabular-nums px-2 py-0.5 rounded bg-slate-950/90 text-slate-300 border border-slate-700/80">Local: --/-- --:--</span>
+              </div>
+              <div id="heroL1ClosedMsg" class="hidden text-xs text-slate-400 leading-relaxed" data-i18n="legionClosedMsg">Not open yet. Please ask an R4 if you have any questions.</div>
             </div>
 
             <div id="heroL2Card" class="px-3.5 py-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-1">
               <div class="flex items-center justify-between text-xs">
                 <span class="text-sky-300 font-bold" data-i18n="l2BattleLabel">⚔️ Legion 2 Battle Time</span>
-                <span id="heroL2Local" class="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-slate-950 text-slate-300 border border-slate-700">Local 24H: --:--</span>
+                <span id="heroL2ClosedPill" class="hidden text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-700" data-i18n="legionClosedBadge">CLOSED</span>
               </div>
               <div id="heroL2Utc" class="font-mono tabular-nums text-white font-bold text-xs sm:text-sm">----/--/-- --:-- UTC</div>
+              <div id="heroL2LocalRow" class="pt-0.5">
+                <span id="heroL2Local" class="inline-block text-[11px] font-mono tabular-nums px-2 py-0.5 rounded bg-slate-950/90 text-slate-300 border border-slate-700/80">Local: --/-- --:--</span>
+              </div>
+              <div id="heroL2ClosedMsg" class="hidden text-xs text-slate-400 leading-relaxed" data-i18n="legionClosedMsg">Not open yet. Please ask an R4 if you have any questions.</div>
             </div>
           </div>
 
@@ -265,6 +273,12 @@
                 <span class="font-bold text-amber-400" data-i18n="grpL1">LEGION 1</span>
                 <span id="formL1Time" class="font-mono text-amber-300">-- UTC</span>
               </div>
+              <div id="formL1ClosedNotice" class="hidden rounded-xl bg-slate-900/90 border border-slate-800 p-4 text-center space-y-1">
+                <div class="text-base">🔒</div>
+                <div class="text-xs font-bold text-slate-200" data-i18n="legionClosedTitle">Legion Not Open Yet</div>
+                <p class="text-[11px] text-slate-400" data-i18n="legionClosedMsg">Not open yet. Please ask an R4 if you have any questions.</p>
+              </div>
+              <div id="formL1Options" class="space-y-2">
               <label class="flex items-center justify-between p-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-amber-500/50 cursor-pointer">
                 <div class="flex items-center gap-2.5">
                   <input type="checkbox" name="choice" value="l1_main" class="choice-cb w-4 h-4 accent-amber-500" />
@@ -285,6 +299,7 @@
                 </div>
                 <span id="badge-l1_sub" class="text-xs font-mono font-bold text-slate-300"></span>
               </label>
+              </div>
             </div>
 
             <!-- Legion 2 -->
@@ -293,6 +308,12 @@
                 <span class="font-bold text-sky-400" data-i18n="grpL2">LEGION 2</span>
                 <span id="formL2Time" class="font-mono text-sky-300">-- UTC</span>
               </div>
+              <div id="formL2ClosedNotice" class="hidden rounded-xl bg-slate-900/90 border border-slate-800 p-4 text-center space-y-1">
+                <div class="text-base">🔒</div>
+                <div class="text-xs font-bold text-slate-200" data-i18n="legionClosedTitle">Legion Not Open Yet</div>
+                <p class="text-[11px] text-slate-400" data-i18n="legionClosedMsg">Not open yet. Please ask an R4 if you have any questions.</p>
+              </div>
+              <div id="formL2Options" class="space-y-2">
               <label class="flex items-center justify-between p-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-sky-500/50 cursor-pointer">
                 <div class="flex items-center gap-2.5">
                   <input type="checkbox" name="choice" value="l2_main" class="choice-cb w-4 h-4 accent-sky-500" />
@@ -313,6 +334,7 @@
                 </div>
                 <span id="badge-l2_sub" class="text-xs font-mono font-bold text-slate-300"></span>
               </label>
+              </div>
             </div>
 
             <!-- Not Participating -->
@@ -725,8 +747,8 @@
       }
       function fmtLocal24(iso) {
         var d = new Date(iso);
-        if (isNaN(d.getTime())) return 'Local 24H: --:--';
-        return 'Local 24H: ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+        if (isNaN(d.getTime())) return 'Local: --/-- --:--';
+        return 'Local: ' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
       }
       function fmtNowUtcShort() {
         var d = new Date();
@@ -953,6 +975,9 @@
           triTitle: 'Tri Alliance Battles',
           swordTitle: 'Sword Land',
           heroDisabledMsg: 'This event is currently closed/disabled. Next battle schedule (24H UTC) is TBD and will be announced by R4.',
+          legionClosedBadge: 'NOT OPEN',
+          legionClosedTitle: 'Not Open Yet',
+          legionClosedMsg: 'Not open yet. Please ask an R4 if you have any questions.',
           unifiedWarning: "Please verify each Legion's 24-hour UTC battle time before registering. No-shows without prior notice to R4 will be disqualified from the next event.",
           formTitle: 'Event Registration',
           formSub: 'Enter Numeric Game ID & Nickname (Auto-remembered)',
@@ -1054,6 +1079,9 @@
           triTitle: 'Drei-Allianzen-Schlacht (Tri Alliance)',
           swordTitle: 'Schwertland (Sword Land)',
           heroDisabledMsg: 'Dieses Event ist derzeit deaktiviert. Der nächste Kampftermin (24h UTC) wird von R4 bekannt gegeben.',
+          legionClosedBadge: 'NICHT OFFEN',
+          legionClosedTitle: 'Noch nicht geöffnet',
+          legionClosedMsg: 'Noch nicht geöffnet. Bei Fragen wende dich bitte an einen R4.',
           unifiedWarning: 'Bitte überprüfe vor der Anmeldung die 24h-UTC-Kampfzeit jeder Legion. Unentschuldigtes Fehlen ohne vorherige Info an R4 führt zur Sperre für das nächste Event.',
           formTitle: 'Event-Anmeldung',
           formSub: 'Numerische Spiel-ID & Nickname eingeben (wird gespeichert)',
@@ -1155,6 +1183,9 @@
           triTitle: '삼연맹 전투 (Tri Alliance Battles)',
           swordTitle: '성검 전투 (Sword Land)',
           heroDisabledMsg: '현재 이 이벤트는 비활성화되어 있습니다. 다음 전투 일정(24H UTC)은 R4가 추후 공지합니다.',
+          legionClosedBadge: '미오픈',
+          legionClosedTitle: '아직 오픈되지 않았습니다',
+          legionClosedMsg: '아직 오픈되지 않았습니다. 문의 사항은 R4에게 연락해 주세요.',
           unifiedWarning: '신청 전 각 군단의 24시간제 UTC 전투 시간을 반드시 확인하세요. R4에게 사전 통보 없이 불참 시 다음 이벤트 참가 자격이 박탈됩니다.',
           formTitle: '이벤트 참가 신청',
           formSub: '숫자 게임 ID와 닉네임을 입력하세요 (자동 저장됨)',
@@ -1256,6 +1287,9 @@
           triTitle: '三盟争覇戦 (Tri Alliance Battles)',
           swordTitle: '聖剣の戦い (Sword Land)',
           heroDisabledMsg: 'このイベントは現在停止中です。次回の開戦時間（24H UTC）はR4より改めて告知されます。',
+          legionClosedBadge: '未開放',
+          legionClosedTitle: '現在開放されていません',
+          legionClosedMsg: '現在まだ開放されていません。ご不明な点はR4までお問い合わせください。',
           unifiedWarning: '登録前に各軍団の24時間制UTC開戦時間を必ずご確認ください。R4への事前連絡なく無断欠席した場合、次回イベントの参加資格を失います。',
           formTitle: 'イベント参加登録',
           formSub: '数字のゲームIDとニックネームを入力（自動保存されます）',
@@ -1357,6 +1391,9 @@
           triTitle: '三盟爭霸戰 (Tri Alliance Battles)',
           swordTitle: '聖劍之戰 (Sword Land)',
           heroDisabledMsg: '本場活動目前關閉／暫停開放，下次開戰時間（24H UTC）待 R4 另行公告。',
+          legionClosedBadge: '尚未開放',
+          legionClosedTitle: '本軍團尚未開放',
+          legionClosedMsg: '本軍團尚未開放，如有疑問請詢問 R4。',
           unifiedWarning: '請核對各軍團 24 小時制 UTC 開戰時間後再報名。無故缺席且未提前告知 R4 者，將取消下次參與資格。',
           formTitle: '填寫報名資料',
           formSub: '填寫純數字遊戲 ID 與暱稱（系統自動記憶，重複送出可更新選項）',
@@ -1458,6 +1495,9 @@
           triTitle: '三盟争霸战 (Tri Alliance Battles)',
           swordTitle: '圣剑之战 (Sword Land)',
           heroDisabledMsg: '本场活动当前关闭／暂停开放，下次开战时间（24H UTC）待 R4 另行公告。',
+          legionClosedBadge: '尚未开放',
+          legionClosedTitle: '本军团尚未开放',
+          legionClosedMsg: '本军团尚未开放，如有疑问请询问 R4。',
           unifiedWarning: '请核对各军团 24 小时制 UTC 开战时间后再报名。无故缺席且未提前告知 R4 者，将取消下次参与资格。',
           formTitle: '填写报名资料',
           formSub: '填写纯数字游戏 ID 与昵称（系统自动记忆，重复提交可更新选项）',
@@ -1559,6 +1599,9 @@
           triTitle: 'Bataille des Trois Alliances',
           swordTitle: 'Terre des Épées (Sword Land)',
           heroDisabledMsg: 'Cet événement est actuellement désactivé. Le prochain horaire (24H UTC) sera annoncé par les R4.',
+          legionClosedBadge: 'FERMÉ',
+          legionClosedTitle: 'Pas encore ouvert',
+          legionClosedMsg: 'Pas encore ouvert. Veuillez demander à un R4 si vous avez des questions.',
           unifiedWarning: 'Vérifiez l’heure UTC (24h) de chaque Légion avant de vous inscrire. Toute absence sans prévenir un R4 entraînera une disqualification pour le prochain événement.',
           formTitle: 'Inscription à l’Événement',
           formSub: 'Entrez votre ID numérique et pseudo (mémorisé automatiquement)',
@@ -1660,6 +1703,9 @@
           triTitle: 'Batalla de Tres Alianzas',
           swordTitle: 'Tierra de Espadas (Sword Land)',
           heroDisabledMsg: 'Este evento está desactivado actualmente. El próximo horario (24H UTC) será anunciado por R4.',
+          legionClosedBadge: 'NO ABIERTO',
+          legionClosedTitle: 'Aún no abierto',
+          legionClosedMsg: 'Aún no está abierto. Si tienes dudas, consulta con un R4.',
           unifiedWarning: 'Verifica la hora UTC (24h) de cada Legión antes de registrarte. No asistir sin avisar a un R4 resultará en descalificación para el próximo evento.',
           formTitle: 'Registro de Evento',
           formSub: 'Ingresa tu ID numérico y nombre (se guarda automáticamente)',
@@ -1761,6 +1807,9 @@
           triTitle: 'Batalha das Três Alianças',
           swordTitle: 'Terra das Espadas (Sword Land)',
           heroDisabledMsg: 'Este evento está desativado no momento. O próximo horário (24H UTC) será anunciado pelos R4.',
+          legionClosedBadge: 'FECHADO',
+          legionClosedTitle: 'Ainda não aberto',
+          legionClosedMsg: 'Ainda não está aberto. Em caso de dúvidas, pergunte a um R4.',
           unifiedWarning: 'Verifique o horário UTC (24h) de cada Legião antes de se inscrever. Faltas sem aviso prévio a um R4 resultarão em desqualificação no próximo evento.',
           formTitle: 'Inscrição no Evento',
           formSub: 'Digite seu ID numérico e apelido (salvo automaticamente)',
@@ -1862,6 +1911,9 @@
           triTitle: 'معركة التحالفات الثلاثة (Tri Alliance)',
           swordTitle: 'أرض السيوف (Sword Land)',
           heroDisabledMsg: 'هذا الحدث مغلق حالياً. سيتم الإعلان عن موعد المعركة القادم (24H UTC) من قبل قادة R4.',
+          legionClosedBadge: 'غير مفتوح',
+          legionClosedTitle: 'غير مفتوح حالياً',
+          legionClosedMsg: 'غير مفتوح حالياً. إذا كان لديك أي استفسار يرجى سؤال أحد قادة R4.',
           unifiedWarning: 'يرجى التحقق من وقت معركة كل فيلق بتوقيت UTC (24 ساعة) قبل التسجيل. التغيب دون إشعار مسبق لـ R4 سيؤدي إلى الحرمان من الحدث القادم.',
           formTitle: 'التسجيل في الحدث',
           formSub: 'أدخل معرف اللعبة الرقمي والاسم (يتم الحفظ تلقائياً)',
@@ -1963,6 +2015,9 @@
           triTitle: 'Üç İttifak Savaşı (Tri Alliance)',
           swordTitle: 'Kılıç Diyarı (Sword Land)',
           heroDisabledMsg: 'Bu etkinlik şu anda devre dışıdır. Sonraki savaş takvimi (24S UTC) R4 tarafından duyurulacaktır.',
+          legionClosedBadge: 'AÇIK DEĞİL',
+          legionClosedTitle: 'Henüz Açılmadı',
+          legionClosedMsg: 'Henüz açılmadı. Sorularınız varsa lütfen bir R4’e danışın.',
           unifiedWarning: 'Kayıt olmadan önce her Lejyonun 24 saatlik UTC savaş saatini kontrol edin. R4’e önceden haber vermeden katılmamak bir sonraki etkinlikten men edilmeye yol açar.',
           formTitle: 'Etkinlik Kaydı',
           formSub: 'Sayısal Oyun ID ve Takma Adınızı girin (Otomatik hatırlanır)',
@@ -2064,6 +2119,9 @@
           triTitle: 'Battaglia delle Tre Alleanze',
           swordTitle: 'Terra delle Spade (Sword Land)',
           heroDisabledMsg: 'Questo evento è attualmente disabilitato. Il prossimo orario (24H UTC) sarà annunciato dagli R4.',
+          legionClosedBadge: 'NON APERTO',
+          legionClosedTitle: 'Non ancora aperto',
+          legionClosedMsg: 'Non ancora aperto. Per qualsiasi dubbio chiedi a un R4.',
           unifiedWarning: 'Verifica l’orario UTC (24h) di ogni Legione prima di iscriverti. L’assenza senza preavviso a un R4 comporterà la squalifica dal prossimo evento.',
           formTitle: 'Registrazione Evento',
           formSub: 'Inserisci ID numerico e nickname (salvato automaticamente)',
@@ -2165,6 +2223,9 @@
           triTitle: 'Bitwa Trzech Sojuszy (Tri Alliance)',
           swordTitle: 'Kraina Mieczy (Sword Land)',
           heroDisabledMsg: 'To wydarzenie jest obecnie wyłączone. Kolejny harmonogram (24H UTC) zostanie ogłoszony przez R4.',
+          legionClosedBadge: 'NIECZYNNE',
+          legionClosedTitle: 'Jeszcze nie otwarte',
+          legionClosedMsg: 'Jeszcze nie otwarte. W razie pytań skontaktuj się z R4.',
           unifiedWarning: 'Sprawdź czas bitwy każdego Legionu w formacie 24h UTC przed zapisem. Nieobecność bez uprzedzenia R4 skutkuje dyskwalifikacją z kolejnego wydarzenia.',
           formTitle: 'Rejestracja na Wydarzenie',
           formSub: 'Podaj numeryczne ID gry i nick (zapamiętywane automatycznie)',
@@ -2266,6 +2327,9 @@
           triTitle: 'ศึกสามพันธมิตร (Tri Alliance Battles)',
           swordTitle: 'แดนศาสตรา (Sword Land)',
           heroDisabledMsg: 'กิจกรรมนี้ปิดชั่วคราว กำหนดการรบครั้งถัดไป (24H UTC) จะประกาศโดย R4',
+          legionClosedBadge: 'ยังไม่เปิด',
+          legionClosedTitle: 'ยังไม่เปิดรับสมัคร',
+          legionClosedMsg: 'ยังไม่เปิดรับสมัคร หากมีข้อสงสัยโปรดสอบถาม R4',
           unifiedWarning: 'โปรดตรวจสอบเวลารบ 24 ชม. UTC ของแต่ละกองทัพก่อนลงทะเบียน หากขาดโดยไม่แจ้ง R4 ล่วงหน้าจะถูกตัดสิทธิ์ในกิจกรรมครั้งถัดไป',
           formTitle: 'ลงทะเบียนเข้าร่วมกิจกรรม',
           formSub: 'กรอก ID เกมตัวเลขและชื่อในเกม (ระบบจดจำอัตโนมัติ)',
@@ -2367,6 +2431,9 @@
           triTitle: 'Pertempuran Tiga Aliansi (Tri Alliance)',
           swordTitle: 'Tanah Pedang (Sword Land)',
           heroDisabledMsg: 'Acara ini sedang dinonaktifkan. Jadwal pertempuran berikutnya (24J UTC) akan diumumkan oleh R4.',
+          legionClosedBadge: 'BELUM DIBUKA',
+          legionClosedTitle: 'Belum Dibuka',
+          legionClosedMsg: 'Belum dibuka. Silakan tanyakan kepada R4 jika ada pertanyaan.',
           unifiedWarning: 'Harap periksa waktu tempur 24 jam UTC setiap Legiun sebelum mendaftar. Tidak hadir tanpa pemberitahuan sebelumnya kepada R4 akan didiskualifikasi dari acara berikutnya.',
           formTitle: 'Pendaftaran Acara',
           formSub: 'Masukkan ID Game angka & Nama (Otomatis diingat)',
@@ -2520,14 +2587,35 @@
           stTxt.textContent = t('statusDisabled');
           window.__TDH_CLOCK.targetMs = 0;
         } else {
-          $('heroL1Card').classList.toggle('hidden', !l1On);
-          $('heroL2Card').classList.toggle('hidden', !l2On);
-          $('heroBattleTimesGrid').className = (l1On && l2On)
-            ? 'grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1'
-            : 'grid grid-cols-1 gap-3 pt-1';
+          $('heroBattleTimesGrid').className = 'grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1';
 
-          $('formL1Box').classList.toggle('hidden', !l1On);
-          $('formL2Box').classList.toggle('hidden', !l2On);
+          // Hero L1 card: show battle time if open, or "Not open yet. Please ask an R4..." if closed
+          $('heroL1Card').className = l1On
+            ? 'px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1'
+            : 'px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1 opacity-85';
+          $('heroL1ClosedPill').classList.toggle('hidden', l1On);
+          $('heroL1Utc').classList.toggle('hidden', !l1On);
+          $('heroL1LocalRow').classList.toggle('hidden', !l1On);
+          $('heroL1ClosedMsg').classList.toggle('hidden', l1On);
+
+          // Hero L2 card: show battle time if open, or "Not open yet. Please ask an R4..." if closed
+          $('heroL2Card').className = l2On
+            ? 'px-3.5 py-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-1'
+            : 'px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1 opacity-85';
+          $('heroL2ClosedPill').classList.toggle('hidden', l2On);
+          $('heroL2Utc').classList.toggle('hidden', !l2On);
+          $('heroL2LocalRow').classList.toggle('hidden', !l2On);
+          $('heroL2ClosedMsg').classList.toggle('hidden', l2On);
+
+          // Form L1 & L2 boxes: show locked message when individual legion is closed
+          $('formL1Box').classList.remove('hidden');
+          $('formL1Options').classList.toggle('hidden', !l1On);
+          $('formL1ClosedNotice').classList.toggle('hidden', l1On);
+
+          $('formL2Box').classList.remove('hidden');
+          $('formL2Options').classList.toggle('hidden', !l2On);
+          $('formL2ClosedNotice').classList.toggle('hidden', l2On);
+
           if (!l1On) {
             document.querySelectorAll('.choice-cb[value^="l1_"]').forEach(function(cb) { cb.checked = false; });
           }
@@ -2541,8 +2629,8 @@
           $('heroL2Local').textContent = fmtLocal24(evt.l2Battle);
           $('heroOpenUtc').textContent = fmtUtc(evt.openTime);
           $('heroCloseUtc').textContent = fmtUtc(evt.closeTime);
-          $('formL1Time').textContent = fmtUtc(evt.l1Battle) + ' (' + fmtLocal24(evt.l1Battle) + ')';
-          $('formL2Time').textContent = fmtUtc(evt.l2Battle) + ' (' + fmtLocal24(evt.l2Battle) + ')';
+          $('formL1Time').textContent = l1On ? (fmtUtc(evt.l1Battle) + ' (' + fmtLocal24(evt.l1Battle) + ')') : t('legionClosedBadge');
+          $('formL2Time').textContent = l2On ? (fmtUtc(evt.l2Battle) + ' (' + fmtLocal24(evt.l2Battle) + ')') : t('legionClosedBadge');
 
           if (st === 'open') {
             badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
