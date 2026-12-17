@@ -2832,7 +2832,7 @@
               '<div class="space-y-2">' +
                 '<div class="flex flex-wrap items-center justify-between gap-2 px-1">' +
                   '<div class="flex items-center gap-2">' +
-                    '<span class="text-xs font-extrabold uppercase tracking-wider text-amber-400">' + (lang === 'zh' ? '🛡️ 軍團 1 報名名單 (Legion 1)' : '🛡️ LEGION 1 ROSTER') + (!isL1On(evt) ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">OFF</span>' : '') + '</span>' +
+                    '<span class="text-xs font-extrabold uppercase tracking-wider text-amber-400">' + (lang === 'zh' ? '🛡️ 軍團 1 報名名單 (Legion 1)' : '🛡️ LEGION 1 ROSTER') + (!isL1On(evt) ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">' + (lang === 'zh' ? '尚未結算' : (lang === 'zh_cn' ? '尚未结算' : 'Unsettled')) + '</span>' : '') + '</span>' +
                     '<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">' + (lang === 'zh' ? '正式 ' : 'Main ') + l1MainCnt + '/' + evt.maxMain + ' • ' + (lang === 'zh' ? '替補 ' : 'Sub ') + l1SubCnt + '/' + evt.maxSub + '</span>' +
                   '</div>' +
                   '<div class="flex items-center gap-2">' +
@@ -2853,7 +2853,7 @@
               '<div class="space-y-2">' +
                 '<div class="flex flex-wrap items-center justify-between gap-2 px-1">' +
                   '<div class="flex items-center gap-2">' +
-                    '<span class="text-xs font-extrabold uppercase tracking-wider text-sky-400">' + (lang === 'zh' ? '⚔️ 軍團 2 報名名單 (Legion 2)' : '⚔️ LEGION 2 ROSTER') + (!isL2On(evt) ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">OFF</span>' : '') + '</span>' +
+                    '<span class="text-xs font-extrabold uppercase tracking-wider text-sky-400">' + (lang === 'zh' ? '⚔️ 軍團 2 報名名單 (Legion 2)' : '⚔️ LEGION 2 ROSTER') + (!isL2On(evt) ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">' + (lang === 'zh' ? '尚未結算' : (lang === 'zh_cn' ? '尚未结算' : 'Unsettled')) + '</span>' : '') + '</span>' +
                     '<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">' + (lang === 'zh' ? '正式 ' : 'Main ') + l2MainCnt + '/' + evt.maxMain + ' • ' + (lang === 'zh' ? '替補 ' : 'Sub ') + l2SubCnt + '/' + evt.maxSub + '</span>' +
                   '</div>' +
                   '<div class="flex items-center gap-2">' +
@@ -3159,6 +3159,7 @@
                 '<button type="button" data-action="arc-rc-edit" data-arc-id="' + esc(a.id) + '" data-uid="' + esc(r.gameId) + '" data-val="attended" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ' + (st === 'attended' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400 hover:bg-slate-700') + '">' + (lang === 'zh' ? '出席' : 'Att') + '</button>' +
                 '<button type="button" data-action="arc-rc-edit" data-arc-id="' + esc(a.id) + '" data-uid="' + esc(r.gameId) + '" data-val="noshow" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ' + (st === 'noshow' ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700') + '">' + (lang === 'zh' ? '缺席' : 'NS') + '</button>' +
                 '<button type="button" data-action="arc-rc-edit" data-arc-id="' + esc(a.id) + '" data-uid="' + esc(r.gameId) + '" data-val="excused" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ' + (st === 'excused' ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-400 hover:bg-slate-700') + '">' + (lang === 'zh' ? '請假' : 'Exc') + '</button>' +
+                '<button type="button" data-action="ask-del-arc-member" data-arc-id="' + esc(a.id) + '" data-uid="' + esc(r.gameId) + '" title="Remove member from archive" class="ml-0.5 px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/30 text-[10px] font-bold cursor-pointer">✕</button>' +
               '</div>' +
             '</div>';
           }).join('') : '<div class="p-3 text-center text-[11px] text-slate-500">No player records yet.</div>';
@@ -3663,6 +3664,16 @@
           pendingDel = { type: 'member', uid: delUid };
           $('delSummary').textContent = mObj.nickname + ' (UID: ' + mObj.gameId + ') • Rate: ' + getAttPct(delUid) + '%';
           $('delModal').classList.remove('hidden'); $('delModal').classList.add('flex');
+        } else if (act === 'ask-del-arc-member') {
+          if (!role) return;
+          var dArcId = el.getAttribute('data-arc-id');
+          var dArcUid = el.getAttribute('data-uid');
+          var dArcObj = (state.archive || []).find(function(x) { return x.id === dArcId; });
+          var dRec = dArcObj && dArcObj.records ? dArcObj.records.find(function(r) { return r.gameId === dArcUid; }) : null;
+          if (!dArcObj || !dRec) return;
+          pendingDel = { type: 'arc_member', arcId: dArcId, uid: dArcUid };
+          $('delSummary').textContent = dRec.nickname + ' (UID: ' + dRec.gameId + ') [' + dArcObj.eventName + (dArcObj.legionLabel ? ' - ' + dArcObj.legionLabel : '') + ']';
+          $('delModal').classList.remove('hidden'); $('delModal').classList.add('flex');
         } else if (act === 'ask-del-arc') {
           var arcId = el.getAttribute('data-id');
           pendingDel = { type: 'archive', id: arcId };
@@ -3708,6 +3719,27 @@
               addLog('Cleared entire roster: ' + pendingDel.evtId);
               loadAdminEventForm(pendingDel.evtId, true);
               renderLogs();
+            } else if (pendingDel.type === 'arc_member') {
+              var taObj = (state.archive || []).find(function(a) { return a.id === pendingDel.arcId; });
+              if (taObj && taObj.records) {
+                var rIdx = taObj.records.findIndex(function(r) { return r.gameId === pendingDel.uid; });
+                if (rIdx >= 0) {
+                  var remRec = taObj.records.splice(rIdx, 1)[0];
+                  taObj.count = taObj.records.length;
+                  var oldSt = remRec.status || 'attended';
+                  var dmRem = state.directory[pendingDel.uid];
+                  if (dmRem) {
+                    if (oldSt === 'attended') dmRem.attended = Math.max(0, (dmRem.attended || 0) - 1);
+                    else if (oldSt === 'noshow') dmRem.noShow = Math.max(0, (dmRem.noShow || 0) - 1);
+                    else dmRem.excused = Math.max(0, (dmRem.excused || 0) - 1);
+                  }
+                  openArchiveIds[pendingDel.arcId] = true;
+                  addLog('Removed member from archive ' + taObj.eventName + (taObj.legionLabel ? ' ' + taObj.legionLabel : '') + ': ' + remRec.nickname + ' (' + pendingDel.uid + ')');
+                  renderDirectory();
+                  renderArchive();
+                  renderLogs();
+                }
+              }
             } else if (pendingDel.type === 'archive') {
               state.archive = state.archive.filter(function(a) { return a.id !== pendingDel.id; });
               addLog('Deleted archived match: ' + pendingDel.id);
