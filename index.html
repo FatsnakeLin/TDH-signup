@@ -520,24 +520,16 @@
                 <label class="block text-slate-400 mb-1" data-i18n="cfgSubCap">Target Sub Slots / Legion</label>
                 <input type="number" id="cfgMaxSub" min="1" max="50" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
               </div>
+              <div class="sm:col-span-2">
+                <label class="block text-slate-400 mb-1" data-i18n="cfgAutoCloseLbl">Auto-Close Days After Last Battle / Cutoff (Default: 2 Days)</label>
+                <input type="number" id="cfgAutoCloseDays" min="0" max="30" class="w-full sm:w-40 rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white font-mono" />
+              </div>
             </div>
 
             <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
               <button type="button" data-action="close-admin" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer" data-i18n="btnCancel">Cancel</button>
               <button type="button" data-action="save-exit-admin" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer" data-i18n="btnSaveExit">Save & Exit Admin</button>
             </div>
-          </div>
-
-          <!-- Roll Call & Settle -->
-          <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs font-bold uppercase text-amber-400" data-i18n="rollCallHdr">Roll Call & Settlement</span>
-              <div class="flex flex-wrap gap-1.5">
-                <button type="button" data-action="settle-match" class="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs cursor-pointer" data-i18n="btnSettle">Settle & Archive Match</button>
-                <button type="button" data-action="clear-roster" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-xs font-semibold cursor-pointer" data-i18n="btnClearRoster">Clear Roster</button>
-              </div>
-            </div>
-            <div id="admRollCallList" class="max-h-56 overflow-y-auto divide-y divide-slate-800 border border-slate-800 rounded-lg bg-slate-900/60"></div>
           </div>
 
           <!-- Owner-Exclusive Password Rotation Section -->
@@ -789,6 +781,7 @@
             closeTime: new Date(now.getTime() + 44 * 3600000).toISOString(),
             maxMain: 30,
             maxSub: 10,
+            autoCloseDays: 2,
             settled: false,
             entries: []
           },
@@ -802,6 +795,7 @@
             closeTime: new Date(now.getTime() + 92 * 3600000).toISOString(),
             maxMain: 30,
             maxSub: 10,
+            autoCloseDays: 2,
             settled: false,
             entries: []
           }
@@ -1065,6 +1059,7 @@
           cfgCloseLbl: 'Signup Closes (24H UTC)',
           cfgMainCap: 'Target Main Slots / Legion',
           cfgSubCap: 'Target Sub Slots / Legion',
+          cfgAutoCloseLbl: 'Auto-Close Days After Last Battle / Cutoff (Default: 2 Days)',
           btnCancel: 'Cancel',
           btnSaveExit: 'Save & Exit Admin',
           rollCallHdr: 'Roll Call & Settlement',
@@ -1483,6 +1478,7 @@
           cfgCloseLbl: '報名截止時間 (24H UTC)',
           cfgMainCap: '單一軍團「正式」目標人數',
           cfgSubCap: '單一軍團「替補」目標人數',
+          cfgAutoCloseLbl: '最後開戰／截止後幾天自動關閉（預設 2 天）',
           btnCancel: '取消',
           btnSaveExit: '儲存並退出後台',
           rollCallHdr: '本場出席點名與一鍵結算',
@@ -1589,6 +1585,7 @@
           cfgCloseLbl: '报名截止时间 (24H UTC)',
           cfgMainCap: '单一军团“正式”目标人数',
           cfgSubCap: '单一军团“替补”目标人数',
+          cfgAutoCloseLbl: '最后开战／截止后几天自动关闭（默认 2 天）',
           btnCancel: '取消',
           btnSaveExit: '保存并退出后台',
           rollCallHdr: '本场出勤点名与一键结算',
@@ -2577,6 +2574,13 @@
         var nowMs = Date.now();
         var o = new Date(evt.openTime).getTime();
         var c = new Date(evt.closeTime).getTime();
+        var b1 = isL1On(evt) ? new Date(evt.l1Battle).getTime() : 0;
+        var b2 = isL2On(evt) ? new Date(evt.l2Battle).getTime() : 0;
+        var refMs = Math.max(c || 0, b1 || 0, b2 || 0);
+        var autoDays = (evt.autoCloseDays !== undefined && evt.autoCloseDays !== null) ? Number(evt.autoCloseDays) : 2;
+        if (autoDays > 0 && refMs > 0 && nowMs >= (refMs + autoDays * 86400000)) {
+          return 'disabled';
+        }
         if (nowMs < o) return 'upcoming';
         if (nowMs >= o && nowMs < c) return 'open';
         return 'closed';
@@ -3080,6 +3084,8 @@
         try { dObj.closeTime = read24HFields('cfgClose'); } catch (err) {}
         dObj.maxMain = Math.max(5, parseInt($('cfgMaxMain').value, 10) || 30);
         dObj.maxSub = Math.max(1, parseInt($('cfgMaxSub').value, 10) || 10);
+        var acd = parseInt($('cfgAutoCloseDays').value, 10);
+        dObj.autoCloseDays = isNaN(acd) ? 2 : Math.max(0, Math.min(30, acd));
       }
 
       function loadAdminEventForm(evtId, preserveDrafts) {
@@ -3106,25 +3112,9 @@
         set24HFields('cfgClose', e.closeTime);
         $('cfgMaxMain').value = e.maxMain;
         $('cfgMaxSub').value = e.maxSub;
+        $('cfgAutoCloseDays').value = (e.autoCloseDays !== undefined && e.autoCloseDays !== null) ? e.autoCloseDays : 2;
 
-        var liveEvt = state.events[evtId];
-        var rcList = $('admRollCallList');
-        if (!liveEvt.entries.length) {
-          rcList.innerHTML = '<div class="p-4 text-center text-xs text-slate-500">No entries in current session.</div>';
-        } else {
-          rcList.innerHTML = liveEvt.entries.map(function(ent) {
-            var st = ent.rollCall || 'pending';
-            return '<div class="p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">' +
-              '<div><span class="font-bold text-white">' + esc(ent.nickname) + '</span> <span class="font-mono text-slate-400">(' + esc(ent.gameId) + ')</span></div>' +
-              '<div class="flex gap-1">' +
-                '<button type="button" data-action="rc-mark" data-uid="' + esc(ent.gameId) + '" data-val="attended" class="px-2 py-1 rounded text-[11px] font-bold cursor-pointer ' + (st === 'attended' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300') + '">Attended</button>' +
-                '<button type="button" data-action="rc-mark" data-uid="' + esc(ent.gameId) + '" data-val="noshow" class="px-2 py-1 rounded text-[11px] font-bold cursor-pointer ' + (st === 'noshow' ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-300') + '">No-Show</button>' +
-                '<button type="button" data-action="rc-mark" data-uid="' + esc(ent.gameId) + '" data-val="excused" class="px-2 py-1 rounded text-[11px] font-bold cursor-pointer ' + (st === 'excused' ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300') + '">Excused</button>' +
-                '<button type="button" data-action="ask-del-entry" data-uid="' + esc(ent.gameId) + '" data-evt="' + esc(evtId) + '" data-legion="all" title="Delete entry" class="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 text-[11px] font-bold cursor-pointer">✕</button>' +
-              '</div>' +
-            '</div>';
-          }).join('');
-        }
+
       }
 
       function renderDirectory() {
@@ -3144,9 +3134,19 @@
         }).join('') : '<tr><td colspan="5" class="py-6 text-center text-slate-500">No member records found.</td></tr>';
       }
 
+      var openArchiveIds = {};
       function renderArchive() {
+        var box = $('arcList');
+        if (!box) return;
+        // Preserve currently expanded archive IDs before re-rendering
+        box.querySelectorAll('details[data-arc-id]').forEach(function(dEl) {
+          if (dEl.open) openArchiveIds[dEl.getAttribute('data-arc-id')] = true;
+          else delete openArchiveIds[dEl.getAttribute('data-arc-id')];
+        });
+
         var list = state.archive || [];
-        $('arcList').innerHTML = list.length ? list.map(function(a) {
+        box.innerHTML = list.length ? list.map(function(a) {
+          var isOpen = !!openArchiveIds[a.id];
           var legionBadge = a.legionLabel
             ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ' + (a.legion === 'l1' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-sky-500/20 text-sky-300 border border-sky-500/40') + '">' + esc(a.legionLabel) + '</span>'
             : '';
@@ -3156,25 +3156,38 @@
             return '<div class="py-1.5 px-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 text-[11px]">' +
               '<div><span class="font-bold text-white">' + esc(r.nickname) + '</span> <span class="font-mono text-slate-400">(' + esc(r.gameId) + ')</span></div>' +
               '<div class="flex gap-1">' +
-                '<button type="button" data-action="arc-rc-edit" data-arc-id="' + esc(a.id) + '" data-uid="' + esc(r.gameId) + '" data-val="attended" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ' + (st === 'attended' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400') + '">' + (lang === 'zh' ? '出席' : 'Att') + '</button>' +
-                '<button type="button" data-action="arc-rc-edit" data-arc-id="' + esc(a.id) + '" data-uid="' + esc(r.gameId) + '" data-val="noshow" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ' + (st === 'noshow' ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-400') + '">' + (lang === 'zh' ? '缺席' : 'NS') + '</button>' +
-                '<button type="button" data-action="arc-rc-edit" data-arc-id="' + esc(a.id) + '" data-uid="' + esc(r.gameId) + '" data-val="excused" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ' + (st === 'excused' ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-400') + '">' + (lang === 'zh' ? '請假' : 'Exc') + '</button>' +
+                '<button type="button" data-action="arc-rc-edit" data-arc-id="' + esc(a.id) + '" data-uid="' + esc(r.gameId) + '" data-val="attended" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ' + (st === 'attended' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400 hover:bg-slate-700') + '">' + (lang === 'zh' ? '出席' : 'Att') + '</button>' +
+                '<button type="button" data-action="arc-rc-edit" data-arc-id="' + esc(a.id) + '" data-uid="' + esc(r.gameId) + '" data-val="noshow" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ' + (st === 'noshow' ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700') + '">' + (lang === 'zh' ? '缺席' : 'NS') + '</button>' +
+                '<button type="button" data-action="arc-rc-edit" data-arc-id="' + esc(a.id) + '" data-uid="' + esc(r.gameId) + '" data-val="excused" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ' + (st === 'excused' ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-400 hover:bg-slate-700') + '">' + (lang === 'zh' ? '請假' : 'Exc') + '</button>' +
               '</div>' +
             '</div>';
-          }).join('') : '';
+          }).join('') : '<div class="p-3 text-center text-[11px] text-slate-500">No player records yet.</div>';
 
-          return '<details class="rounded-xl bg-slate-950 border border-slate-800 overflow-hidden group">' +
+          var addRowHtml =
+            '<div class="p-2.5 border-t border-slate-700/80 bg-slate-950/90 flex flex-wrap items-center gap-1.5 text-[11px]">' +
+              '<input type="text" id="arcAddUid-' + esc(a.id) + '" maxlength="15" inputmode="numeric" placeholder="UID" class="w-24 rounded bg-slate-900 border border-slate-700 px-2 py-1 font-mono text-white outline-none" />' +
+              '<input type="text" id="arcAddNick-' + esc(a.id) + '" maxlength="24" placeholder="' + (lang === 'zh' ? '暱稱' : 'Nickname') + '" class="flex-1 min-w-[90px] rounded bg-slate-900 border border-slate-700 px-2 py-1 text-white outline-none" />' +
+              '<select id="arcAddSt-' + esc(a.id) + '" class="rounded bg-slate-900 border border-slate-700 px-1.5 py-1 text-white outline-none">' +
+                '<option value="attended">' + (lang === 'zh' ? '出席' : 'Att') + '</option>' +
+                '<option value="noshow">' + (lang === 'zh' ? '缺席' : 'NS') + '</option>' +
+                '<option value="excused">' + (lang === 'zh' ? '請假' : 'Exc') + '</option>' +
+              '</select>' +
+              '<button type="button" data-action="arc-add-member" data-arc-id="' + esc(a.id) + '" class="px-2.5 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer">' + (lang === 'zh' ? '+ 新增' : '+ Add') + '</button>' +
+            '</div>';
+
+          return '<details data-arc-id="' + esc(a.id) + '"' + (isOpen ? ' open' : '') + ' class="rounded-xl bg-slate-950 border border-slate-800 overflow-hidden group">' +
             '<summary class="p-3 flex items-center justify-between gap-2 text-xs cursor-pointer list-none hover:bg-slate-900/70">' +
               '<div class="space-y-0.5">' +
                 '<div class="flex flex-wrap items-center gap-1.5"><span class="font-bold text-white">' + esc(a.eventName) + '</span>' + legionBadge + '</div>' +
                 '<div class="font-mono text-[11px] text-slate-400">' + esc(a.settledAt) + ' • ' + (a.count || recs.length) + ' players' + (a.settledBy ? ' • by ' + esc(a.settledBy) : '') + '</div>' +
               '</div>' +
               '<div class="flex items-center gap-1.5 shrink-0">' +
-                '<span class="text-[10px] text-sky-400 font-semibold">' + (recs.length ? (lang === 'zh' ? '展開編輯 ▾' : 'Edit ▾') : '') + '</span>' +
+                '<span class="text-[10px] text-sky-400 font-semibold">' + (lang === 'zh' ? '展開編輯 ▾' : 'Edit ▾') + '</span>' +
                 '<button type="button" data-action="ask-del-arc" data-id="' + esc(a.id) + '" class="px-2 py-1 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[10px] font-bold cursor-pointer">Delete</button>' +
               '</div>' +
             '</summary>' +
-            (detailHtml ? '<div class="bg-slate-900/50 max-h-60 overflow-y-auto">' + detailHtml + '</div>' : '') +
+            '<div class="bg-slate-900/50 max-h-72 overflow-y-auto">' + detailHtml + '</div>' +
+            addRowHtml +
           '</details>';
         }).join('') : '<div class="p-6 text-center text-xs text-slate-500">No archived matches yet.</div>';
       }
@@ -3410,6 +3423,7 @@
               targetEvt.closeTime = dObj.closeTime;
               targetEvt.maxMain = dObj.maxMain;
               targetEvt.maxSub = dObj.maxSub;
+              targetEvt.autoCloseDays = (dObj.autoCloseDays !== undefined && dObj.autoCloseDays !== null) ? dObj.autoCloseDays : 2;
             }
           });
           addLog('Saved schedule & legion toggle settings (' + adminTab + ')');
@@ -3492,9 +3506,52 @@
           renderLogs();
           refreshUI();
           toast(lang === 'zh' ? '✅ 已結算封存並自動清空 ' + slLegLabel + ' 名單！' : '✅ Settled, archived & cleared ' + slLegLabel + '!');
+        } else if (act === 'arc-add-member') {
+          if (!role) return;
+          var addArcId = el.getAttribute('data-arc-id');
+          var addArcObj = (state.archive || []).find(function(x) { return x.id === addArcId; });
+          if (!addArcObj) return;
+          var addUidEl = $('arcAddUid-' + addArcId);
+          var addNickEl = $('arcAddNick-' + addArcId);
+          var addStEl = $('arcAddSt-' + addArcId);
+          var newUid = (addUidEl ? addUidEl.value : '').trim();
+          var newNick = (addNickEl ? addNickEl.value : '').trim();
+          var newSt = addStEl ? addStEl.value : 'attended';
+          if (!/^\d{6,15}$/.test(newUid)) {
+            toast(lang === 'zh' ? '⚠️ UID 必須為 6～15 碼純數字' : '⚠️ UID must be 6–15 digits');
+            return;
+          }
+          if (!newNick) {
+            toast(lang === 'zh' ? '⚠️ 請輸入玩家暱稱' : '⚠️ Please enter player nickname');
+            return;
+          }
+          if (!addArcObj.records) addArcObj.records = [];
+          var dup = addArcObj.records.find(function(r) { return r.gameId === newUid; });
+          if (dup) {
+            toast(lang === 'zh' ? '⚠️ 此 UID 已在這筆封存紀錄中' : '⚠️ UID already exists in this archive');
+            return;
+          }
+          addArcObj.records.push({ gameId: newUid, nickname: newNick, status: newSt });
+          addArcObj.count = addArcObj.records.length;
+          var dmAdd = state.directory[newUid] || { gameId: newUid, nickname: newNick, attended: 0, noShow: 0, excused: 0, history: [] };
+          dmAdd.nickname = newNick;
+          if (newSt === 'attended') dmAdd.attended = (dmAdd.attended || 0) + 1;
+          else if (newSt === 'noshow') dmAdd.noShow = (dmAdd.noShow || 0) + 1;
+          else dmAdd.excused = (dmAdd.excused || 0) + 1;
+          dmAdd.history = dmAdd.history || [];
+          dmAdd.history.push({ eventName: addArcObj.eventName + (addArcObj.legionLabel ? ' (' + addArcObj.legionLabel + ')' : ''), date: addArcObj.settledAt, status: newSt });
+          state.directory[newUid] = dmAdd;
+          openArchiveIds[addArcId] = true;
+          addLog('Added member to archive ' + addArcObj.eventName + (addArcObj.legionLabel ? ' ' + addArcObj.legionLabel : '') + ': ' + newNick + ' (' + newUid + ') → ' + newSt);
+          saveState();
+          renderDirectory();
+          renderArchive();
+          renderLogs();
+          toast(lang === 'zh' ? '✅ 已補登成員至歷史封存' : '✅ Member added to archive');
         } else if (act === 'arc-rc-edit') {
           if (!role) return;
           var aId = el.getAttribute('data-arc-id');
+          openArchiveIds[aId] = true;
           var aUid = el.getAttribute('data-uid');
           var aVal = el.getAttribute('data-val');
           var aObj = (state.archive || []).find(function(x) { return x.id === aId; });
