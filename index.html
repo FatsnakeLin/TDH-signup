@@ -444,20 +444,24 @@
       <!-- STEP B: Login Prompt (Zero Hints) -->
       <div id="admLoginBox" class="hidden py-6 text-center space-y-4">
         <h4 class="font-bold text-white" data-i18n="loginTitle">Command Console Authentication</h4>
-        <p class="text-xs text-slate-400" data-i18n="loginSub">Enter Owner Master Key or R4 Co-Admin Password</p>
+        <p class="text-xs text-slate-400" data-i18n="loginSub">Enter your R4 Name and password (logged for audit trail)</p>
         <div id="lockoutNotice" class="hidden max-w-xs mx-auto rounded-xl bg-rose-500/15 border border-rose-500/40 px-3 py-2 text-xs text-rose-300 font-semibold"></div>
-        <div class="max-w-xs mx-auto flex gap-2">
-          <input type="password" id="admPassInput" maxlength="64" placeholder="Enter key or password" class="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-center text-sm text-white outline-none focus:border-amber-500" />
-          <button type="button" data-action="verify-login" id="btnVerifyLogin" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm cursor-pointer" data-i18n="btnUnlock">Unlock</button>
+        <div class="max-w-xs mx-auto space-y-2.5">
+          <input type="text" id="admOperatorInput" maxlength="24" placeholder="Your R4 Name (e.g. Ryu)" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-center text-sm text-white outline-none focus:border-amber-500" />
+          <div class="flex gap-2">
+            <input type="password" id="admPassInput" maxlength="64" placeholder="Enter key or password" class="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-center text-sm text-white outline-none focus:border-amber-500" />
+            <button type="button" data-action="verify-login" id="btnVerifyLogin" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm cursor-pointer" data-i18n="btnUnlock">Unlock</button>
+          </div>
         </div>
       </div>
 
       <!-- STEP C: Unlocked Console -->
       <div id="admUnlockedBox" class="hidden space-y-4">
-        <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
           <button type="button" data-action="adm-subtab" data-subtab="events" id="subtab-events" class="py-2 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 cursor-pointer" data-i18n="subEvents">Schedule & Security</button>
           <button type="button" data-action="adm-subtab" data-subtab="directory" id="subtab-directory" class="py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white cursor-pointer" data-i18n="subDir">Attendance Memory</button>
           <button type="button" data-action="adm-subtab" data-subtab="archive" id="subtab-archive" class="py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white cursor-pointer" data-i18n="subArc">History Archive</button>
+          <button type="button" data-action="adm-subtab" data-subtab="logs" id="subtab-logs" class="py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white cursor-pointer" data-i18n="subLogs">Audit Logs</button>
         </div>
 
         <!-- PANE 1: Schedule, Roll Call & Security -->
@@ -609,8 +613,23 @@
 
         <!-- PANE 3: History Archive -->
         <div id="pane-archive" class="hidden space-y-3">
-          <div class="text-xs font-bold text-sky-400" data-i18n="arcHdr">Settled Event History Archive</div>
-          <div id="arcList" class="space-y-2.5 max-h-80 overflow-y-auto"></div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-sky-400" data-i18n="arcHdr">Settled Event History Archive</span>
+            <span class="text-[11px] text-slate-400">Click any record to view or edit attendance</span>
+          </div>
+          <div id="arcList" class="space-y-2.5 max-h-96 overflow-y-auto"></div>
+        </div>
+
+        <!-- PANE 4: Audit Logs (Owner-exclusive delete) -->
+        <div id="pane-logs" class="hidden space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-amber-400" data-i18n="logHdr">Operation Audit Logs (Latest 200)</div>
+              <div class="text-[11px] text-slate-400">Tracks UTC timestamp, R4 name, and action. Only Owner can delete logs.</div>
+            </div>
+            <button type="button" data-action="ask-clear-logs" id="btnClearLogs" class="hidden px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 text-xs font-bold cursor-pointer">Clear All Logs</button>
+          </div>
+          <div id="logsList" class="space-y-1.5 max-h-96 overflow-y-auto"></div>
         </div>
       </div>
     </div>
@@ -727,6 +746,7 @@
       var KEY_STATE = 'tdh_warroom_state_v5';
       var KEY_MEM = 'tdh_player_mem_v5';
       var KEY_FB_CFG = 'tdh_custom_fb_cfg_v1';
+      var KEY_OP_NAME = 'tdh_r4_operator_name_v1';
       var appId = typeof __app_id !== 'undefined' ? __app_id : 'tdh-signup-prod';
       var db = null;
       var cloudConnected = false;
@@ -787,7 +807,8 @@
           }
         },
         directory: {},
-        archive: []
+        archive: [],
+        logs: []
       };
 
       function loadState() {
@@ -798,6 +819,7 @@
           if (!parsed.security) parsed.security = { ownerHash: null, r4Hash: null };
           if (!parsed.directory) parsed.directory = {};
           if (!parsed.archive) parsed.archive = [];
+          if (!parsed.logs) parsed.logs = [];
           return parsed;
         } catch (e) {
           return JSON.parse(JSON.stringify(defaultState));
@@ -864,6 +886,7 @@
                 loadAdminEventForm(adminTab, true);
                 renderDirectory();
                 renderArchive();
+                renderLogs();
               }
             }
           } else {
@@ -909,6 +932,7 @@
                     loadAdminEventForm(adminTab, true);
                     renderDirectory();
                     renderArchive();
+                    renderLogs();
                   }
                 }
               } catch (parseErr) {}
@@ -935,6 +959,22 @@
       var activeTab = 'tri_alliance';
       var adminTab = 'tri_alliance';
       var role = null; // 'owner' | 'r4' | null
+      var operatorName = '';
+      try { operatorName = localStorage.getItem(KEY_OP_NAME) || ''; } catch (e) {}
+
+      function addLog(actionText) {
+        if (!state.logs) state.logs = [];
+        var actor = operatorName || (role === 'owner' ? 'Owner' : 'R4');
+        var roleTag = role === 'owner' ? 'OWNER' : 'R4';
+        state.logs.unshift({
+          id: 'log_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+          at: new Date().toISOString(),
+          actor: actor,
+          role: roleTag,
+          action: actionText
+        });
+        if (state.logs.length > 200) state.logs.length = 200;
+      }
       var sortMode = 'attendance';
       var lastSubmitMs = 0;
       var failCount = 0;
@@ -1013,6 +1053,8 @@
           subEvents: 'Schedule & Security',
           subDir: 'Attendance Memory',
           subArc: 'History Archive',
+          subLogs: 'Audit Logs',
+          logHdr: 'Operation Audit Logs (Latest 200)',
           cfgHdr: '24-Hour UTC Schedule & Capacity',
           cfgEnableLbl: 'Enable Event',
           cfgL1EnableLbl: 'Legion 1',
@@ -1429,6 +1471,8 @@
           subEvents: '活動與安全設定',
           subDir: '成員出勤率總表',
           subArc: '歷史活動封存',
+          subLogs: '操作日誌',
+          logHdr: '後台操作日誌 (保留最新 200 筆)',
           cfgHdr: '24 小時制 UTC 時間與目標編制設定',
           cfgEnableLbl: '啟用此活動報名',
           cfgL1EnableLbl: '開啟軍團 1',
@@ -1533,6 +1577,8 @@
           subEvents: '活动与安全设置',
           subDir: '成员出勤率总表',
           subArc: '历史活动封存',
+          subLogs: '操作日志',
+          logHdr: '后台操作日志 (保留最新 200 条)',
           cfgHdr: '24 小时制 UTC 时间与目标编制设置',
           cfgEnableLbl: '启用此活动报名',
           cfgL1EnableLbl: '开启军团 1',
@@ -2733,12 +2779,19 @@
               ? (legionPrefix === 'l1' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-sky-500/20 text-sky-300 border border-sky-500/40')
               : 'bg-slate-800 text-slate-300 border border-slate-700';
             var pct = getAttPct(e.gameId);
+            var st = (e.rollCalls && e.rollCalls[legionPrefix]) ? e.rollCalls[legionPrefix] : (e.rollCall || 'pending');
             return '<tr class="hover:bg-slate-800/40">' +
-              '<td class="py-2 px-2.5 font-mono text-slate-400">' + (i + 1) + '</td>' +
-              '<td class="py-2 px-2.5"><div class="font-bold text-white">' + esc(e.nickname) + '</div><div class="text-[11px] font-mono text-slate-400">' + esc(e.gameId) + ' • <span class="text-emerald-400">' + pct + '%</span></div></td>' +
-              '<td class="py-2 px-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold ' + badgeCls + '">' + esc(choiceText(roleChoice)) + '</span>' + (e.note ? '<div class="text-[11px] text-slate-400 mt-0.5">' + esc(e.note) + '</div>' : '') + '</td>' +
-              '<td class="py-2 px-2 text-right font-mono text-[11px] text-slate-400">' + fmtUtc(e.timestamp).slice(11, 16) + '</td>' +
-              '<td class="py-2 px-2.5 text-right"><button type="button" data-action="ask-del-entry" data-uid="' + esc(e.gameId) + '" data-legion="' + esc(legionPrefix) + '" title="Delete entry" class="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 text-[11px] font-bold cursor-pointer">✕</button></td>' +
+              '<td class="py-2 px-2 font-mono text-slate-400">' + (i + 1) + '</td>' +
+              '<td class="py-2 px-2"><div class="font-bold text-white">' + esc(e.nickname) + '</div><div class="text-[11px] font-mono text-slate-400">' + esc(e.gameId) + ' • <span class="text-emerald-400">' + pct + '%</span></div><div class="mt-0.5"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ' + badgeCls + '">' + esc(choiceText(roleChoice)) + '</span>' + (e.note ? ' <span class="text-[10px] text-slate-400">' + esc(e.note) + '</span>' : '') + '</div></td>' +
+              '<td class="py-2 px-2">' +
+                '<div class="flex flex-wrap gap-1">' +
+                  '<button type="button" data-action="roster-rc-mark" data-evt="' + esc(activeTab) + '" data-uid="' + esc(e.gameId) + '" data-legion="' + esc(legionPrefix) + '" data-val="attended" class="px-1.5 py-1 rounded text-[10px] font-bold cursor-pointer ' + (st === 'attended' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700') + '">' + (lang === 'zh' ? '出席' : 'Att') + '</button>' +
+                  '<button type="button" data-action="roster-rc-mark" data-evt="' + esc(activeTab) + '" data-uid="' + esc(e.gameId) + '" data-legion="' + esc(legionPrefix) + '" data-val="noshow" class="px-1.5 py-1 rounded text-[10px] font-bold cursor-pointer ' + (st === 'noshow' ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700') + '">' + (lang === 'zh' ? '缺席' : 'NS') + '</button>' +
+                  '<button type="button" data-action="roster-rc-mark" data-evt="' + esc(activeTab) + '" data-uid="' + esc(e.gameId) + '" data-legion="' + esc(legionPrefix) + '" data-val="excused" class="px-1.5 py-1 rounded text-[10px] font-bold cursor-pointer ' + (st === 'excused' ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700') + '">' + (lang === 'zh' ? '請假' : 'Exc') + '</button>' +
+                '</div>' +
+              '</td>' +
+              '<td class="py-2 px-1.5 text-right font-mono text-[10px] text-slate-400">' + fmtUtc(e.timestamp).slice(11, 16) + '</td>' +
+              '<td class="py-2 px-2 text-right"><button type="button" data-action="ask-del-entry" data-uid="' + esc(e.gameId) + '" data-legion="' + esc(legionPrefix) + '" title="Delete entry" class="px-1.5 py-1 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 text-[10px] font-bold cursor-pointer">✕</button></td>' +
             '</tr>';
           }).join('');
         }
@@ -2778,10 +2831,13 @@
                     '<span class="text-xs font-extrabold uppercase tracking-wider text-amber-400">' + (lang === 'zh' ? '🛡️ 軍團 1 報名名單 (Legion 1)' : '🛡️ LEGION 1 ROSTER') + (!isL1On(evt) ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">OFF</span>' : '') + '</span>' +
                     '<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">' + (lang === 'zh' ? '正式 ' : 'Main ') + l1MainCnt + '/' + evt.maxMain + ' • ' + (lang === 'zh' ? '替補 ' : 'Sub ') + l1SubCnt + '/' + evt.maxSub + '</span>' +
                   '</div>' +
-                  '<span class="text-[11px] font-mono text-slate-400">' + fmtUtc(evt.l1Battle) + '</span>' +
+                  '<div class="flex items-center gap-2">' +
+                    '<span class="text-[11px] font-mono text-slate-400">' + fmtUtc(evt.l1Battle) + '</span>' +
+                    (l1List.length > 0 ? '<button type="button" data-action="settle-legion" data-evt="' + esc(activeTab) + '" data-legion="l1" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold cursor-pointer">' + (lang === 'zh' ? '結算並清空軍團 1' : 'Settle & Clear L1') + '</button>' : '') +
+                  '</div>' +
                 '</div>' +
-                '<div class="overflow-x-auto rounded-xl border border-amber-500/30 bg-slate-950 max-h-[280px]">' +
-                  '<table class="w-full text-left border-collapse text-xs"><thead><tr class="border-b border-slate-800 bg-slate-900 text-slate-400"><th class="py-2 px-2.5">#</th><th class="py-2 px-2.5">Player / Rate</th><th class="py-2 px-2.5">Legion 1 Role</th><th class="py-2 px-2 text-right">UTC</th><th class="py-2 px-2.5 text-right">Del</th></tr></thead><tbody class="divide-y divide-slate-800">' +
+                '<div class="overflow-x-auto rounded-xl border border-amber-500/30 bg-slate-950 max-h-[320px]">' +
+                  '<table class="w-full text-left border-collapse text-xs"><thead><tr class="border-b border-slate-800 bg-slate-900 text-slate-400"><th class="py-2 px-2">#</th><th class="py-2 px-2">Player / Role</th><th class="py-2 px-2">Attendance</th><th class="py-2 px-1.5 text-right">UTC</th><th class="py-2 px-2 text-right">Del</th></tr></thead><tbody class="divide-y divide-slate-800">' +
                     buildLegionTable(l1List, 'l1', lang === 'zh' ? '尚無成員報名軍團 1' : 'No registrations for Legion 1 yet.') +
                   '</tbody></table>' +
                 '</div>' +
@@ -2796,10 +2852,13 @@
                     '<span class="text-xs font-extrabold uppercase tracking-wider text-sky-400">' + (lang === 'zh' ? '⚔️ 軍團 2 報名名單 (Legion 2)' : '⚔️ LEGION 2 ROSTER') + (!isL2On(evt) ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">OFF</span>' : '') + '</span>' +
                     '<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">' + (lang === 'zh' ? '正式 ' : 'Main ') + l2MainCnt + '/' + evt.maxMain + ' • ' + (lang === 'zh' ? '替補 ' : 'Sub ') + l2SubCnt + '/' + evt.maxSub + '</span>' +
                   '</div>' +
-                  '<span class="text-[11px] font-mono text-slate-400">' + fmtUtc(evt.l2Battle) + '</span>' +
+                  '<div class="flex items-center gap-2">' +
+                    '<span class="text-[11px] font-mono text-slate-400">' + fmtUtc(evt.l2Battle) + '</span>' +
+                    (l2List.length > 0 ? '<button type="button" data-action="settle-legion" data-evt="' + esc(activeTab) + '" data-legion="l2" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold cursor-pointer">' + (lang === 'zh' ? '結算並清空軍團 2' : 'Settle & Clear L2') + '</button>' : '') +
+                  '</div>' +
                 '</div>' +
-                '<div class="overflow-x-auto rounded-xl border border-sky-500/30 bg-slate-950 max-h-[280px]">' +
-                  '<table class="w-full text-left border-collapse text-xs"><thead><tr class="border-b border-slate-800 bg-slate-900 text-slate-400"><th class="py-2 px-2.5">#</th><th class="py-2 px-2.5">Player / Rate</th><th class="py-2 px-2.5">Legion 2 Role</th><th class="py-2 px-2 text-right">UTC</th><th class="py-2 px-2.5 text-right">Del</th></tr></thead><tbody class="divide-y divide-slate-800">' +
+                '<div class="overflow-x-auto rounded-xl border border-sky-500/30 bg-slate-950 max-h-[320px]">' +
+                  '<table class="w-full text-left border-collapse text-xs"><thead><tr class="border-b border-slate-800 bg-slate-900 text-slate-400"><th class="py-2 px-2">#</th><th class="py-2 px-2">Player / Role</th><th class="py-2 px-2">Attendance</th><th class="py-2 px-1.5 text-right">UTC</th><th class="py-2 px-2 text-right">Del</th></tr></thead><tbody class="divide-y divide-slate-800">' +
                     buildLegionTable(l2List, 'l2', lang === 'zh' ? '尚無成員報名軍團 2' : 'No registrations for Legion 2 yet.') +
                   '</tbody></table>' +
                 '</div>' +
@@ -2938,8 +2997,9 @@
           showUnlockedAdmin();
         } else {
           $('admLoginBox').classList.remove('hidden');
+          $('admOperatorInput').value = operatorName || '';
           $('admPassInput').value = '';
-          setTimeout(function() { $('admPassInput').focus(); }, 60);
+          setTimeout(function() { (operatorName ? $('admPassInput') : $('admOperatorInput')).focus(); }, 60);
         }
       }
 
@@ -2967,6 +3027,7 @@
         loadAdminEventForm(adminTab);
         renderDirectory();
         renderArchive();
+        renderLogs();
       }
 
       function populate24HSelects() {
@@ -3086,11 +3147,61 @@
       function renderArchive() {
         var list = state.archive || [];
         $('arcList').innerHTML = list.length ? list.map(function(a) {
-          return '<div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs">' +
-            '<div><div class="font-bold text-white">' + esc(a.eventName) + '</div><div class="font-mono text-slate-400">' + esc(a.settledAt) + ' • ' + a.count + ' players</div></div>' +
-            '<button type="button" data-action="ask-del-arc" data-id="' + esc(a.id) + '" class="px-2.5 py-1 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[11px] font-bold cursor-pointer">Delete</button>' +
-          '</div>';
+          var legionBadge = a.legionLabel
+            ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ' + (a.legion === 'l1' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-sky-500/20 text-sky-300 border border-sky-500/40') + '">' + esc(a.legionLabel) + '</span>'
+            : '';
+          var recs = a.records || [];
+          var detailHtml = recs.length ? recs.map(function(r) {
+            var st = r.status || 'attended';
+            return '<div class="py-1.5 px-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 text-[11px]">' +
+              '<div><span class="font-bold text-white">' + esc(r.nickname) + '</span> <span class="font-mono text-slate-400">(' + esc(r.gameId) + ')</span></div>' +
+              '<div class="flex gap-1">' +
+                '<button type="button" data-action="arc-rc-edit" data-arc-id="' + esc(a.id) + '" data-uid="' + esc(r.gameId) + '" data-val="attended" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ' + (st === 'attended' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400') + '">' + (lang === 'zh' ? '出席' : 'Att') + '</button>' +
+                '<button type="button" data-action="arc-rc-edit" data-arc-id="' + esc(a.id) + '" data-uid="' + esc(r.gameId) + '" data-val="noshow" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ' + (st === 'noshow' ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-400') + '">' + (lang === 'zh' ? '缺席' : 'NS') + '</button>' +
+                '<button type="button" data-action="arc-rc-edit" data-arc-id="' + esc(a.id) + '" data-uid="' + esc(r.gameId) + '" data-val="excused" class="px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ' + (st === 'excused' ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-400') + '">' + (lang === 'zh' ? '請假' : 'Exc') + '</button>' +
+              '</div>' +
+            '</div>';
+          }).join('') : '';
+
+          return '<details class="rounded-xl bg-slate-950 border border-slate-800 overflow-hidden group">' +
+            '<summary class="p-3 flex items-center justify-between gap-2 text-xs cursor-pointer list-none hover:bg-slate-900/70">' +
+              '<div class="space-y-0.5">' +
+                '<div class="flex flex-wrap items-center gap-1.5"><span class="font-bold text-white">' + esc(a.eventName) + '</span>' + legionBadge + '</div>' +
+                '<div class="font-mono text-[11px] text-slate-400">' + esc(a.settledAt) + ' • ' + (a.count || recs.length) + ' players' + (a.settledBy ? ' • by ' + esc(a.settledBy) : '') + '</div>' +
+              '</div>' +
+              '<div class="flex items-center gap-1.5 shrink-0">' +
+                '<span class="text-[10px] text-sky-400 font-semibold">' + (recs.length ? (lang === 'zh' ? '展開編輯 ▾' : 'Edit ▾') : '') + '</span>' +
+                '<button type="button" data-action="ask-del-arc" data-id="' + esc(a.id) + '" class="px-2 py-1 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[10px] font-bold cursor-pointer">Delete</button>' +
+              '</div>' +
+            '</summary>' +
+            (detailHtml ? '<div class="bg-slate-900/50 max-h-60 overflow-y-auto">' + detailHtml + '</div>' : '') +
+          '</details>';
         }).join('') : '<div class="p-6 text-center text-xs text-slate-500">No archived matches yet.</div>';
+      }
+
+      function renderLogs() {
+        var box = $('logsList');
+        if (!box) return;
+        var clearBtn = $('btnClearLogs');
+        if (clearBtn) clearBtn.classList.toggle('hidden', role !== 'owner');
+        var list = state.logs || [];
+        box.innerHTML = list.length ? list.map(function(l) {
+          var roleCls = l.role === 'OWNER'
+            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+            : 'bg-sky-500/20 text-sky-300 border border-sky-500/40';
+          return '<div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-start justify-between gap-2 text-xs">' +
+            '<div class="space-y-0.5 min-w-0 flex-1">' +
+              '<div class="flex flex-wrap items-center gap-1.5">' +
+                '<span class="font-mono text-[10px] text-slate-400">' + esc(fmtUtc(l.at).replace(' UTC', '')) + ':' + pad(new Date(l.at).getUTCSeconds()) + ' UTC</span>' +
+                '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold border ' + roleCls + '">' + esc(l.actor) + ' [' + esc(l.role) + ']</span>' +
+              '</div>' +
+              '<div class="text-slate-200 text-[11px] break-words">' + esc(l.action) + '</div>' +
+            '</div>' +
+            (role === 'owner'
+              ? '<button type="button" data-action="ask-del-log" data-id="' + esc(l.id) + '" title="Delete log" class="px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 text-[10px] font-bold cursor-pointer shrink-0">✕</button>'
+              : '') +
+          '</div>';
+        }).join('') : '<div class="p-6 text-center text-xs text-slate-500">No operation logs yet.</div>';
       }
 
       function lookupPersonalHistory(uid) {
@@ -3238,16 +3349,26 @@
             $('lockoutNotice').classList.remove('hidden');
             return;
           }
+          var opVal = ($('admOperatorInput').value || '').trim();
+          if (!opVal) {
+            toast(lang === 'zh' ? '⚠️ 請先輸入您的 R4 稱呼 / 名字' : '⚠️ Please enter your R4 Name first');
+            $('admOperatorInput').focus();
+            return;
+          }
           var val = $('admPassInput').value;
           var h = hashCred(val);
           if (h === state.security.ownerHash) {
+            operatorName = opVal;
+            try { localStorage.setItem(KEY_OP_NAME, operatorName); } catch (err) {}
             failCount = 0; $('lockoutNotice').classList.add('hidden');
             role = 'owner'; showUnlockedAdmin(); refreshUI();
-            toast(lang === 'zh' ? '👑 已以最高管理員身分登入（可關閉視窗檢視分團名單）' : '👑 Unlocked as Owner (Close modal to view split rosters)');
+            toast(lang === 'zh' ? '👑 已以最高管理員身分登入：' + operatorName : '👑 Unlocked as Owner: ' + operatorName);
           } else if (h === state.security.r4Hash) {
+            operatorName = opVal;
+            try { localStorage.setItem(KEY_OP_NAME, operatorName); } catch (err) {}
             failCount = 0; $('lockoutNotice').classList.add('hidden');
             role = 'r4'; showUnlockedAdmin(); refreshUI();
-            toast(lang === 'zh' ? '🛡️ 已以 R4 幹部身分登入（可關閉視窗檢視分團名單）' : '🛡️ Unlocked as R4 Co-Admin (Close modal to view split rosters)');
+            toast(lang === 'zh' ? '🛡️ 已以 R4 幹部身分登入：' + operatorName : '🛡️ Unlocked as R4: ' + operatorName);
           } else {
             failCount++;
             if (failCount >= 5) {
@@ -3265,7 +3386,7 @@
           toast(lang === 'zh' ? '已鎖定 R4 檢視權限' : 'R4 session locked');
         } else if (act === 'adm-subtab') {
           var sub = el.getAttribute('data-subtab');
-          ['events', 'directory', 'archive'].forEach(function(s) {
+          ['events', 'directory', 'archive', 'logs'].forEach(function(s) {
             $('pane-' + s).classList.toggle('hidden', s !== sub);
             $('subtab-' + s).className = s === sub
               ? 'py-2 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 cursor-pointer'
@@ -3291,6 +3412,7 @@
               targetEvt.maxSub = dObj.maxSub;
             }
           });
+          addLog('Saved schedule & legion toggle settings (' + adminTab + ')');
           activeTab = adminTab;
           ['adminModal', 'historyModal', 'delModal', 'successModal'].forEach(function(mid) {
             var m = $(mid);
@@ -3303,11 +3425,123 @@
         } else if (act === 'close-success') {
           $('successModal').classList.add('hidden');
           $('successModal').classList.remove('flex');
+        } else if (act === 'roster-rc-mark') {
+          if (!role) return;
+          var rEvtId = el.getAttribute('data-evt') || activeTab;
+          var rUid = el.getAttribute('data-uid');
+          var rLeg = el.getAttribute('data-legion');
+          var rVal = el.getAttribute('data-val');
+          var rEnt = state.events[rEvtId].entries.find(function(x) { return x.gameId === rUid; });
+          if (rEnt) {
+            if (!rEnt.rollCalls) rEnt.rollCalls = {};
+            rEnt.rollCalls[rLeg] = rVal;
+            rEnt.rollCall = rVal;
+            addLog('Mark ' + rEvtId + ' ' + rLeg.toUpperCase() + ': ' + rEnt.nickname + ' (' + rUid + ') → ' + rVal);
+            saveState();
+            refreshUI();
+            if (!$('adminModal').classList.contains('hidden')) { loadAdminEventForm(adminTab, true); renderLogs(); }
+          }
+        } else if (act === 'settle-legion') {
+          if (!role) return;
+          var slEvtId = el.getAttribute('data-evt') || activeTab;
+          var slLeg = el.getAttribute('data-legion');
+          var slEvt = state.events[slEvtId];
+          var slLegLabel = slLeg === 'l1' ? 'Legion 1' : 'Legion 2';
+          var slList = slEvt.entries.filter(function(e) {
+            return (e.choices || []).some(function(c) { return c.indexOf(slLeg) === 0; });
+          });
+          if (!slList.length) { toast('No entries in ' + slLegLabel + ' to settle.'); return; }
+          var slDateStr = fmtUtc(slLeg === 'l1' ? slEvt.l1Battle : slEvt.l2Battle);
+          var slTitle = slEvtId === 'tri_alliance' ? 'Tri Alliance Battles' : 'Sword Land';
+          var arcRecs = [];
+          slList.forEach(function(ent) {
+            var st = (ent.rollCalls && ent.rollCalls[slLeg]) ? ent.rollCalls[slLeg] : (ent.rollCall || 'attended');
+            var m = state.directory[ent.gameId] || { gameId: ent.gameId, nickname: ent.nickname, attended: 0, noShow: 0, excused: 0, history: [] };
+            m.nickname = ent.nickname;
+            if (st === 'attended') m.attended = (m.attended || 0) + 1;
+            else if (st === 'noshow') m.noShow = (m.noShow || 0) + 1;
+            else m.excused = (m.excused || 0) + 1;
+            m.history = m.history || [];
+            m.history.push({ eventName: slTitle + ' (' + slLegLabel + ')', date: slDateStr, status: st });
+            state.directory[ent.gameId] = m;
+            arcRecs.push({ gameId: ent.gameId, nickname: ent.nickname, status: st });
+          });
+          state.archive.unshift({
+            id: 'arc_' + Date.now() + '_' + slLeg,
+            eventId: slEvtId,
+            eventName: slTitle,
+            legion: slLeg,
+            legionLabel: slLegLabel,
+            settledAt: slDateStr,
+            settledBy: operatorName || (role === 'owner' ? 'Owner' : 'R4'),
+            count: arcRecs.length,
+            records: arcRecs
+          });
+          // Auto-clear settled legion entries (keep entries registered to the other legion)
+          slEvt.entries = slEvt.entries.map(function(ent) {
+            var rem = (ent.choices || []).filter(function(c) { return c.indexOf(slLeg) !== 0; });
+            if (!rem.length) return null;
+            ent.choices = rem;
+            if (ent.rollCalls) delete ent.rollCalls[slLeg];
+            return ent;
+          }).filter(Boolean);
+          addLog('Settled & cleared ' + slTitle + ' - ' + slLegLabel + ' (' + slDateStr + ', ' + arcRecs.length + ' players)');
+          saveState();
+          renderDirectory();
+          renderArchive();
+          renderLogs();
+          refreshUI();
+          toast(lang === 'zh' ? '✅ 已結算封存並自動清空 ' + slLegLabel + ' 名單！' : '✅ Settled, archived & cleared ' + slLegLabel + '!');
+        } else if (act === 'arc-rc-edit') {
+          if (!role) return;
+          var aId = el.getAttribute('data-arc-id');
+          var aUid = el.getAttribute('data-uid');
+          var aVal = el.getAttribute('data-val');
+          var aObj = (state.archive || []).find(function(x) { return x.id === aId; });
+          if (aObj && aObj.records) {
+            var rObj = aObj.records.find(function(r) { return r.gameId === aUid; });
+            if (rObj && rObj.status !== aVal) {
+              var oldVal = rObj.status || 'attended';
+              rObj.status = aVal;
+              // Adjust member directory totals accordingly
+              var dm = state.directory[aUid];
+              if (dm) {
+                if (oldVal === 'attended') dm.attended = Math.max(0, (dm.attended || 0) - 1);
+                else if (oldVal === 'noshow') dm.noShow = Math.max(0, (dm.noShow || 0) - 1);
+                else dm.excused = Math.max(0, (dm.excused || 0) - 1);
+                if (aVal === 'attended') dm.attended = (dm.attended || 0) + 1;
+                else if (aVal === 'noshow') dm.noShow = (dm.noShow || 0) + 1;
+                else dm.excused = (dm.excused || 0) + 1;
+              }
+              addLog('Edited archive ' + aObj.eventName + (aObj.legionLabel ? ' ' + aObj.legionLabel : '') + ': ' + rObj.nickname + ' (' + aUid + ') ' + oldVal + ' → ' + aVal);
+              saveState();
+              renderDirectory();
+              renderArchive();
+              renderLogs();
+            }
+          }
+        } else if (act === 'ask-del-log') {
+          if (role !== 'owner') { toast('Only Owner can delete audit logs.'); return; }
+          var lId = el.getAttribute('data-id');
+          pendingDel = { type: 'log', id: lId };
+          $('delSummary').textContent = 'Delete Audit Log Entry: ' + lId;
+          $('delModal').classList.remove('hidden'); $('delModal').classList.add('flex');
+        } else if (act === 'ask-clear-logs') {
+          if (role !== 'owner') { toast('Only Owner can clear audit logs.'); return; }
+          pendingDel = { type: 'clear_logs' };
+          $('delSummary').textContent = 'Clear ALL Operation Audit Logs (' + (state.logs ? state.logs.length : 0) + ' entries)';
+          $('delModal').classList.remove('hidden'); $('delModal').classList.add('flex');
         } else if (act === 'rc-mark') {
           var uid2 = el.getAttribute('data-uid');
           var val2 = el.getAttribute('data-val');
           var ent = state.events[adminTab].entries.find(function(x) { return x.gameId === uid2; });
-          if (ent) { ent.rollCall = val2; saveState(); loadAdminEventForm(adminTab); }
+          if (ent) {
+            ent.rollCall = val2;
+            addLog('Roll call ' + adminTab + ': ' + ent.nickname + ' (' + uid2 + ') → ' + val2);
+            saveState();
+            loadAdminEventForm(adminTab, true);
+            renderLogs();
+          }
         } else if (act === 'settle-match') {
           var ev = state.events[adminTab];
           if (!ev.entries.length) { toast('No entries to settle.'); return; }
@@ -3324,7 +3558,9 @@
             m.history.push({ eventName: evTitle, date: dateStr, status: st });
             state.directory[ent.gameId] = m;
           });
-          state.archive.unshift({ id: 'arc_' + Date.now(), eventName: evTitle, settledAt: dateStr, count: ev.entries.length });
+          state.archive.unshift({ id: 'arc_' + Date.now(), eventName: evTitle, settledAt: dateStr, settledBy: operatorName || (role === 'owner' ? 'Owner' : 'R4'), count: ev.entries.length, records: ev.entries.map(function(x){ return { gameId: x.gameId, nickname: x.nickname, status: x.rollCall || 'attended' }; }) });
+          ev.entries = [];
+          addLog('Settled & cleared full roster: ' + evTitle + ' (' + dateStr + ')');
           saveState();
           renderDirectory();
           renderArchive();
@@ -3383,6 +3619,8 @@
             if (pendingDel.type === 'entry') {
               var tEvt = state.events[pendingDel.evtId];
               if (tEvt) {
+                var removedEnt = tEvt.entries.find(function(x) { return x.gameId === pendingDel.uid; });
+                var rName = removedEnt ? removedEnt.nickname : pendingDel.uid;
                 if (pendingDel.legion === 'l1' || pendingDel.legion === 'l2') {
                   var eIdx = tEvt.entries.findIndex(function(x) { return x.gameId === pendingDel.uid; });
                   if (eIdx >= 0) {
@@ -3396,19 +3634,34 @@
                 } else {
                   tEvt.entries = tEvt.entries.filter(function(x) { return x.gameId !== pendingDel.uid; });
                 }
+                addLog('Deleted signup: ' + rName + ' (' + pendingDel.uid + ')' + (pendingDel.legion !== 'all' ? ' [' + pendingDel.legion.toUpperCase() + ']' : ''));
                 if (!$('adminModal').classList.contains('hidden')) {
                   loadAdminEventForm(pendingDel.evtId, true);
+                  renderLogs();
                 }
               }
             } else if (pendingDel.type === 'member') {
+              var dmObj = state.directory[pendingDel.uid];
               delete state.directory[pendingDel.uid];
+              addLog('Deleted member attendance record: ' + (dmObj ? dmObj.nickname : '') + ' (' + pendingDel.uid + ')');
               renderDirectory();
+              renderLogs();
             } else if (pendingDel.type === 'roster') {
               state.events[pendingDel.evtId].entries = [];
-              loadAdminEventForm(pendingDel.evtId);
+              addLog('Cleared entire roster: ' + pendingDel.evtId);
+              loadAdminEventForm(pendingDel.evtId, true);
+              renderLogs();
             } else if (pendingDel.type === 'archive') {
               state.archive = state.archive.filter(function(a) { return a.id !== pendingDel.id; });
+              addLog('Deleted archived match: ' + pendingDel.id);
               renderArchive();
+              renderLogs();
+            } else if (pendingDel.type === 'log' && role === 'owner') {
+              state.logs = (state.logs || []).filter(function(l) { return l.id !== pendingDel.id; });
+              renderLogs();
+            } else if (pendingDel.type === 'clear_logs' && role === 'owner') {
+              state.logs = [];
+              renderLogs();
             }
             saveState();
             refreshUI();
@@ -3452,7 +3705,7 @@
           lang = langSel.value || 'en';
           try { localStorage.setItem(KEY_LANG, lang); } catch (err) {}
           refreshUI();
-          if (role) { loadAdminEventForm(adminTab, true); renderDirectory(); renderArchive(); }
+          if (role) { loadAdminEventForm(adminTab, true); renderDirectory(); renderArchive(); renderLogs(); }
         });
       }
 
